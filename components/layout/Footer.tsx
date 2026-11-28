@@ -18,44 +18,51 @@ export function Footer() {
   const ownerName = getOwnerDisplayName();
 
   // Social items list - only render valid, non-empty, non-placeholder links
+  // Order: GitHub, LinkedIn, Instagram (and Email only if owner.email is filled)
   const socialLinks = [
     {
       name: "GitHub",
       url: isValidOwnerLink(owner.githubUrl)
         ? owner.githubUrl
-        : siteConfig.links.github,
+        : siteConfig.author.github || siteConfig.links.github,
       icon: Github,
       isMailto: false,
+      ariaLabel: `${ownerName} on GitHub`,
     },
     {
       name: "LinkedIn",
       url: isValidOwnerLink(owner.linkedinUrl) ? owner.linkedinUrl : "",
       icon: Linkedin,
       isMailto: false,
-    },
-    {
-      name: "X (Twitter)",
-      url: isValidOwnerLink(owner.xUrl) ? owner.xUrl : "",
-      icon: Twitter,
-      isMailto: false,
+      ariaLabel: `${ownerName} on LinkedIn`,
     },
     {
       name: "Instagram",
       url: isValidOwnerLink(owner.instagramUrl) ? owner.instagramUrl : "",
       icon: Instagram,
       isMailto: false,
-    },
-    {
-      name: "Personal Website",
-      url: isValidOwnerLink(owner.websiteUrl) ? owner.websiteUrl : "",
-      icon: Globe,
-      isMailto: false,
+      ariaLabel: `${ownerName} on Instagram`,
     },
     {
       name: "Email",
       url: owner.email && owner.email.includes("@") ? `mailto:${owner.email}` : "",
       icon: Mail,
       isMailto: true,
+      ariaLabel: `Email ${ownerName}`,
+    },
+    {
+      name: "X (Twitter)",
+      url: isValidOwnerLink(owner.xUrl) ? owner.xUrl : "",
+      icon: Twitter,
+      isMailto: false,
+      ariaLabel: `${ownerName} on X`,
+    },
+    {
+      name: "Personal Website",
+      url: isValidOwnerLink(owner.websiteUrl) ? owner.websiteUrl : "",
+      icon: Globe,
+      isMailto: false,
+      ariaLabel: `${ownerName}'s Website`,
     },
   ].filter((item) => Boolean(item.url));
 
@@ -143,10 +150,14 @@ export function Footer() {
               </li>
             </ul>
 
-            {/* Social Icons row (min 44px tap targets) */}
+            {/* Social Icons row (in order: GitHub, LinkedIn, Instagram, Email) */}
             {socialLinks.length > 0 && (
               <div className="pt-2">
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  role="group"
+                  aria-label="Social profiles"
+                >
                   {socialLinks.map((s) => {
                     const Icon = s.icon;
                     return (
@@ -155,8 +166,8 @@ export function Footer() {
                         href={s.url}
                         target={s.isMailto ? undefined : "_blank"}
                         rel={s.isMailto ? undefined : "noopener noreferrer"}
-                        aria-label={`${ownerName}'s ${s.name}`}
-                        className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl border border-surface-border text-slate-600 dark:text-gray-400 hover:text-forge-cyan hover:bg-forge-cyan/10 hover:border-forge-cyan/30 transition-all inline-flex items-center justify-center"
+                        aria-label={s.ariaLabel || `${ownerName} on ${s.name}`}
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl border border-surface-border text-slate-600 dark:text-gray-400 hover:text-forge-cyan hover:bg-forge-cyan/10 hover:border-forge-cyan/50 hover:shadow-neon-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-all duration-200 inline-flex items-center justify-center"
                       >
                         <Icon className="w-4 h-4" />
                       </a>

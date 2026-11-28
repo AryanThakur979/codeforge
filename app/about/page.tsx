@@ -59,43 +59,51 @@ export default function AboutPage() {
     .slice(0, 2)
     .join("") || "CF";
 
-  // Filter valid social links
+  // Filter valid social links in order: GitHub, LinkedIn, Instagram, Email
   const socialLinks = [
     {
       name: "GitHub",
-      url: isValidOwnerLink(owner.githubUrl) ? owner.githubUrl : siteConfig.links.github,
+      url: isValidOwnerLink(owner.githubUrl)
+        ? owner.githubUrl
+        : siteConfig.author.github || siteConfig.links.github,
       icon: Github,
       isMailto: false,
+      ariaLabel: `${ownerDisplayName} on GitHub`,
     },
     {
       name: "LinkedIn",
       url: isValidOwnerLink(owner.linkedinUrl) ? owner.linkedinUrl : "",
       icon: Linkedin,
       isMailto: false,
-    },
-    {
-      name: "X (Twitter)",
-      url: isValidOwnerLink(owner.xUrl) ? owner.xUrl : "",
-      icon: Twitter,
-      isMailto: false,
+      ariaLabel: `${ownerDisplayName} on LinkedIn`,
     },
     {
       name: "Instagram",
       url: isValidOwnerLink(owner.instagramUrl) ? owner.instagramUrl : "",
       icon: Instagram,
       isMailto: false,
-    },
-    {
-      name: "Personal Website",
-      url: isValidOwnerLink(owner.websiteUrl) ? owner.websiteUrl : "",
-      icon: Globe,
-      isMailto: false,
+      ariaLabel: `${ownerDisplayName} on Instagram`,
     },
     {
       name: "Email",
       url: owner.email && owner.email.includes("@") ? `mailto:${owner.email}` : "",
       icon: Mail,
       isMailto: true,
+      ariaLabel: `Email ${ownerDisplayName}`,
+    },
+    {
+      name: "X (Twitter)",
+      url: isValidOwnerLink(owner.xUrl) ? owner.xUrl : "",
+      icon: Twitter,
+      isMailto: false,
+      ariaLabel: `${ownerDisplayName} on X`,
+    },
+    {
+      name: "Personal Website",
+      url: isValidOwnerLink(owner.websiteUrl) ? owner.websiteUrl : "",
+      icon: Globe,
+      isMailto: false,
+      ariaLabel: `${ownerDisplayName}'s Website`,
     },
   ].filter((s) => Boolean(s.url));
 
@@ -281,8 +289,8 @@ export default function AboutPage() {
                     href={s.url}
                     target={s.isMailto ? undefined : "_blank"}
                     rel={s.isMailto ? undefined : "noopener noreferrer"}
-                    aria-label={`${ownerDisplayName}'s ${s.name}`}
-                    className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/10 dark:bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/20 dark:hover:bg-forge-cyan/25 hover:border-forge-cyan/50 transition-all inline-flex items-center gap-2 text-xs font-mono font-semibold"
+                    aria-label={s.ariaLabel || `${ownerDisplayName} on ${s.name}`}
+                    className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/10 dark:bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/20 dark:hover:bg-forge-cyan/25 hover:border-forge-cyan/50 hover:shadow-neon-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-all inline-flex items-center gap-2 text-xs font-mono font-semibold"
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span>{s.name}</span>
@@ -295,7 +303,7 @@ export default function AboutPage() {
                 href={feedbackHref}
                 target={owner.email ? undefined : "_blank"}
                 rel={owner.email ? undefined : "noopener noreferrer"}
-                className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/10 dark:bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/20 dark:hover:bg-forge-cyan/25 hover:border-forge-cyan/50 transition-all inline-flex items-center gap-2 text-xs font-mono font-semibold"
+                className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/10 dark:bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/20 dark:hover:bg-forge-cyan/25 hover:border-forge-cyan/50 hover:shadow-neon-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-all inline-flex items-center gap-2 text-xs font-mono font-semibold"
               >
                 <MessageSquare className="w-4 h-4 shrink-0" />
                 <span>Send Feedback</span>

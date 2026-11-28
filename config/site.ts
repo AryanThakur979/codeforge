@@ -21,10 +21,10 @@ export const siteConfig = {
     tagline: "YOUR_TAGLINE", // e.g. "Full-Stack Engineer & Open-Source Creator" - one short line
     shortBio: "YOUR_SHORT_BIO", // e.g. "Building free algorithmic learning tools for students worldwide.\nPassionate about WebAssembly, system runtimes, and developer ergonomics." - 2 to 3 lines
     email: "", // optional (e.g. "you@example.com"), leave empty if you prefer not to display email
-    linkedinUrl: "https://linkedin.com/in/YOUR_LINKEDIN", // your LinkedIn profile or empty string
-    githubUrl: "https://github.com/YOUR_GITHUB", // your personal GitHub profile
+    linkedinUrl: "https://www.linkedin.com/in/aryan-bhadoriya-9a2243307",
+    githubUrl: "https://github.com/AryanThakur979", // your personal GitHub profile
     xUrl: "", // optional (e.g. "https://x.com/YOUR_HANDLE")
-    instagramUrl: "", // optional (e.g. "https://instagram.com/YOUR_HANDLE")
+    instagramUrl: "https://www.instagram.com/aryanbhadoriya42/?hl=en",
     websiteUrl: "", // optional personal portfolio URL
     avatarUrl: "", // optional image URL or relative path (e.g. "/avatar.jpg"), leave empty for styled initials
   },

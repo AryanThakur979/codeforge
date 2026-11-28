@@ -62,11 +62,15 @@ export default function RootLayout({
   const ownerName = getOwnerDisplayName();
 
   // Social URLs for Person Schema (only valid, non-empty, non-placeholder URLs)
+  const githubProfileUrl = isValidOwnerLink(owner.githubUrl)
+    ? owner.githubUrl
+    : (siteConfig.author.github && isValidOwnerLink(siteConfig.author.github) ? siteConfig.author.github : undefined);
+
   const ownerSameAs = [
-    owner.githubUrl,
+    githubProfileUrl,
     owner.linkedinUrl,
-    owner.xUrl,
     owner.instagramUrl,
+    owner.xUrl,
     owner.websiteUrl,
   ].filter(isValidOwnerLink);
 
