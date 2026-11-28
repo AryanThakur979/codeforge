@@ -3,6 +3,7 @@ import "./globals.css";
 import { siteConfig, isValidOwnerLink, getOwnerDisplayName } from "@/config/site";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { MouseTrail } from "@/components/ui/MouseTrail";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -143,6 +144,7 @@ export default function RootLayout({
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
       </head>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground font-sans">
+        <MouseTrail />
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />

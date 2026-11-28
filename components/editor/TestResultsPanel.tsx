@@ -13,6 +13,9 @@ import {
   ArrowRight,
   ShieldCheck,
   Lock,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
 } from "lucide-react";
 import { formatTime } from "@/lib/utils";
 
@@ -22,6 +25,8 @@ interface TestResultsPanelProps {
   sampleTestCases: Array<{ id: number; input: any[]; expected: any; isHidden?: boolean }>;
   onGoToLine?: (line: number, column?: number) => void;
   onExplainError?: (errorMessage: string) => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 export function TestResultsPanel({
@@ -29,28 +34,133 @@ export function TestResultsPanel({
   isRunning,
   onGoToLine,
   onExplainError,
+  isCollapsed = false,
+  onToggleCollapse,
 }: TestResultsPanelProps) {
   const [activeTab, setActiveTab] = useState<"tests" | "console">("tests");
   const [selectedCaseIndex, setSelectedCaseIndex] = useState(0);
 
+  // Slim compact bar when collapsed
+  if (isCollapsed) {
+    const passedCount = response?.results?.filter((r) => r.passed).length || 0;
+    const totalCount = response?.results?.length || 0;
+
+    return (
+      <div
+        onClick={onToggleCollapse}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggleCollapse?.();
+          }
+        }}
+        aria-label="Expand test results panel"
+        className="h-10 px-4 bg-surface/90 hover:bg-surface-secondary/70 flex items-center justify-between cursor-pointer transition-colors select-none font-mono text-xs border-t border-surface-border group"
+      >
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          <Terminal className="w-3.5 h-3.5 text-forge-cyan shrink-0" />
+          <span className="font-bold text-slate-800 dark:text-white group-hover:text-forge-cyan transition-colors">
+            Test Results
+          </span>
+
+          <span className="text-slate-400 dark:text-gray-500">•</span>
+
+          {isRunning ? (
+            <span className="text-forge-cyan animate-pulse flex items-center gap-1.5 truncate">
+              <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+              <span>Evaluating against judge...</span>
+            </span>
+          ) : response ? (
+            <span className="flex items-center gap-1.5 truncate">
+              {response.allPassed ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Passed ({passedCount}/{totalCount})</span>
+                </span>
+              ) : (
+                <span className="text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1">
+                  <XCircle className="w-3 h-3" />
+                  <span>Failed ({passedCount}/{totalCount})</span>
+                </span>
+              )}
+              <span className="text-slate-400 dark:text-gray-500 hidden sm:inline">
+                ({formatTime(response.totalRuntime)})
+              </span>
+            </span>
+          ) : (
+            <span className="text-slate-500 dark:text-gray-400 truncate">
+              Ready • Run tests or submit to evaluate
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 text-slate-500 dark:text-gray-400 group-hover:text-forge-cyan transition-colors shrink-0">
+          <span className="text-[11px] hidden sm:inline">Click to expand</span>
+          <ChevronUp className="w-4 h-4" />
+        </div>
+      </div>
+    );
+  }
+
   if (isRunning) {
     return (
-      <div className="p-8 flex flex-col items-center justify-center space-y-3 text-center min-h-[180px]">
-        <div className="w-8 h-8 rounded-full border-2 border-forge-cyan border-t-transparent animate-spin" />
-        <p className="text-xs font-mono text-forge-cyan animate-pulse">
-          Evaluating solution against test harness & isolated judge...
-        </p>
+      <div className="flex flex-col h-full bg-surface/40 backdrop-blur-md">
+        {onToggleCollapse && (
+          <div className="flex items-center justify-between border-b border-surface-border px-4 py-2 bg-surface/70 text-xs font-mono">
+            <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Terminal className="w-3.5 h-3.5 text-forge-cyan" />
+              <span>Evaluating Solution...</span>
+            </span>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1 rounded text-slate-500 hover:text-slate-900 dark:text-gray-400 dark:hover:text-white"
+              title="Collapse results panel"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        <div className="p-6 flex-1 flex flex-col items-center justify-center space-y-3 text-center">
+          <div className="w-8 h-8 rounded-full border-2 border-forge-cyan border-t-transparent animate-spin" />
+          <p className="text-xs font-mono text-forge-cyan animate-pulse">
+            Evaluating solution against test harness &amp; isolated judge...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (!response) {
     return (
-      <div className="p-6 text-center text-slate-500 dark:text-gray-400 space-y-2 min-h-[180px] flex flex-col justify-center items-center">
-        <Code2 className="w-8 h-8 text-slate-400 dark:text-gray-600 mb-1" />
-        <p className="text-xs font-mono text-slate-500 dark:text-gray-400">
-          Run sample tests or submit solution to execute against the multi-language judge.
-        </p>
+      <div className="flex flex-col h-full bg-surface/40 backdrop-blur-md">
+        {onToggleCollapse && (
+          <div className="flex items-center justify-between border-b border-surface-border px-4 py-2 bg-surface/70 text-xs font-mono">
+            <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Terminal className="w-3.5 h-3.5 text-forge-cyan" />
+              <span>Test Results</span>
+            </span>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1 rounded text-slate-500 hover:text-slate-900 dark:text-gray-400 dark:hover:text-white"
+              title="Collapse results panel"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        <div className="p-4 flex-1 text-center text-slate-500 dark:text-gray-400 space-y-1.5 flex flex-col justify-center items-center font-mono text-xs">
+          <Code2 className="w-6 h-6 text-slate-400 dark:text-gray-600 mb-0.5" />
+          <p className="text-slate-600 dark:text-gray-300 font-medium">
+            No test runs yet
+          </p>
+          <p className="text-[11px] text-slate-400 dark:text-gray-500">
+            Click &quot;Run Tests&quot; or &quot;Submit Solution&quot; to execute your code against test cases.
+          </p>
+        </div>
       </div>
     );
   }
@@ -135,10 +245,20 @@ export function TestResultsPanel({
               <span>Wrong Answer</span>
             </span>
           )}
+          {/* Collapse Button */}
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-gray-400 dark:hover:text-white hover:bg-surface-secondary transition-colors ml-1"
+              title="Collapse test results panel"
+              aria-label="Collapse test results panel"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
-
-      {/* Tab Contents */}
       <div className="flex-1 p-4 overflow-y-auto max-h-[360px]">
         {/* Compilation Error Block with line jumping and Code Doctor explain */}
         {judgeRes?.compilationError && (

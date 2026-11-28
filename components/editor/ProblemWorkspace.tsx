@@ -231,6 +231,142 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
     }
   };
 
+  // Right column container measurement for editor & results panel split
+  const rightColRef = useRef<HTMLDivElement>(null);
+  const [rightColHeight, setRightColHeight] = useState(700);
+
+  // Results panel split & collapse state (persisted in localStorage)
+  const [resultsState, setResultsState] = useState<{ height: number; isCollapsed: boolean }>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("codeforge_editor_results_split_v1");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (typeof parsed.height === "number" && typeof parsed.isCollapsed === "boolean") {
+            return parsed;
+          }
+        }
+      } catch {}
+    }
+    // Default: compact (collapsed) when empty so editor gets maximum space (~70%+)!
+    return { height: 260, isCollapsed: true };
+  });
+
+  const isDraggingResultsDividerRef = useRef(false);
+  const resultsDragStartYRef = useRef(0);
+  const resultsDragStartHeightRef = useRef(260);
+
+  // Listen for Escape key to exit fullscreen
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFullscreen]);
+
+  // Observe right column height
+  useEffect(() => {
+    const el = rightColRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.height > 0) {
+          setRightColHeight(Math.round(entry.contentRect.height));
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Results limits: editor never below 240px, results between 80px and 55% of height
+  const minEditorHeight = 240;
+  const minResultsHeight = 80;
+  const maxResultsHeight = Math.max(
+    minResultsHeight,
+    Math.min(rightColHeight - minEditorHeight, Math.floor(rightColHeight * 0.55))
+  );
+  const effectiveResultsHeight = Math.max(
+    minResultsHeight,
+    Math.min(resultsState.height || Math.round(rightColHeight * 0.32), maxResultsHeight)
+  );
+
+  const updateResultsState = (partial: Partial<typeof resultsState>) => {
+    setResultsState((prev) => {
+      const next = { ...prev, ...partial };
+      try {
+        localStorage.setItem("codeforge_editor_results_split_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleToggleResultsCollapse = () => {
+    updateResultsState({ isCollapsed: !resultsState.isCollapsed });
+  };
+
+  const handleResultsDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    isDraggingResultsDividerRef.current = true;
+    resultsDragStartYRef.current = e.clientY;
+    resultsDragStartHeightRef.current = effectiveResultsHeight;
+  };
+
+  const handleResultsDividerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingResultsDividerRef.current) return;
+    // Dragging UP increases results height
+    const deltaY = resultsDragStartYRef.current - e.clientY;
+    const newHeight = Math.max(
+      minResultsHeight,
+      Math.min(resultsDragStartHeightRef.current + deltaY, maxResultsHeight)
+    );
+    setResultsState((prev) => ({
+      ...prev,
+      height: newHeight,
+      isCollapsed: false,
+    }));
+  };
+
+  const handleResultsDividerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingResultsDividerRef.current) return;
+    isDraggingResultsDividerRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    try {
+      localStorage.setItem("codeforge_editor_results_split_v1", JSON.stringify(resultsState));
+    } catch {}
+  };
+
+  const handleResultsDividerDoubleClick = () => {
+    // Reset to default: Editor ~68%, Results ~32%
+    const defaultHeight = Math.round(rightColHeight * 0.32);
+    updateResultsState({ height: defaultHeight, isCollapsed: false });
+  };
+
+  const handleResultsDividerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleToggleResultsCollapse();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const newHeight = Math.min(effectiveResultsHeight + 20, maxResultsHeight);
+      updateResultsState({ height: newHeight, isCollapsed: false });
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (effectiveResultsHeight - 20 < minResultsHeight) {
+        updateResultsState({ isCollapsed: true });
+      } else {
+        updateResultsState({ height: effectiveResultsHeight - 20, isCollapsed: false });
+      }
+    }
+  };
+
   useEffect(() => {
     setHydrated();
   }, [setHydrated]);
@@ -406,6 +542,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   const handleRunSampleTests = async () => {
     setIsRunning(true);
     setMobileTab("results");
+    updateResultsState({ isCollapsed: false });
 
     const sampleCases = problem.testCases.filter((tc) => !tc.isHidden);
 
@@ -433,6 +570,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   const handleSubmit = async () => {
     setIsRunning(true);
     setMobileTab("results");
+    updateResultsState({ isCollapsed: false });
 
     try {
       const res = await runWithLanguage(problem.testCases, "submit");
@@ -786,6 +924,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
 
         {/* Right Column: Code Editor & Results */}
         <div
+          ref={rightColRef}
           className={`lg:col-span-7 flex flex-col bg-surface/30 overflow-hidden ${
             mobileTab === "description" || mobileTab === "hints" ? "hidden lg:flex" : "flex"
           }`}
@@ -1061,11 +1200,36 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
             </div>
           )}
 
+          {/* Draggable Divider between Editor/Action Bar and Results Panel (Desktop) */}
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="horizontal"
+            aria-label="Resize results panel"
+            aria-valuenow={resultsState.isCollapsed ? 40 : effectiveResultsHeight}
+            aria-valuemin={minResultsHeight}
+            aria-valuemax={maxResultsHeight}
+            onPointerDown={handleResultsDividerPointerDown}
+            onPointerMove={handleResultsDividerPointerMove}
+            onPointerUp={handleResultsDividerPointerUp}
+            onDoubleClick={handleResultsDividerDoubleClick}
+            onKeyDown={handleResultsDividerKeyDown}
+            className="hidden lg:flex items-center justify-center h-2 w-full bg-surface-border/50 hover:bg-forge-cyan/40 active:bg-forge-cyan cursor-row-resize select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan transition-colors group z-20 shrink-0"
+            title="Drag to resize Results Panel (Double-click to reset, Arrow keys to resize, Enter to toggle)"
+          >
+            <div className="w-12 h-1 rounded-full bg-slate-400 dark:bg-gray-500 group-hover:bg-forge-cyan transition-colors" />
+          </div>
+
           {/* Test Results & Console Panel */}
           <div
-            className={`min-h-[220px] max-h-[320px] shrink-0 border-t border-surface-border ${
-              mobileTab === "editor" || mobileTab === "scratchpad" ? "hidden lg:block" : "block"
+            className={`shrink-0 overflow-hidden border-t border-surface-border transition-[height] duration-75 ${
+              mobileTab === "editor" || mobileTab === "scratchpad" ? "hidden lg:flex flex-col" : "flex flex-col"
             }`}
+            style={{
+              height: resultsState.isCollapsed
+                ? "40px"
+                : `${effectiveResultsHeight}px`,
+            }}
           >
             <TestResultsPanel
               response={results}
@@ -1076,10 +1240,91 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
                 setLeftTab("hints");
                 setMobileTab("hints");
               }}
+              isCollapsed={resultsState.isCollapsed}
+              onToggleCollapse={handleToggleResultsCollapse}
             />
           </div>
         </div>
       </div>
+
+      {/* Fullscreen Code Editor Overlay */}
+      {isFullscreen && (
+        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+          {/* Top Fullscreen Bar */}
+          <div className="border-b border-surface-border bg-surface/95 backdrop-blur-md px-4 py-2.5 flex items-center justify-between z-10 shrink-0">
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Code2 className="w-4 h-4 text-forge-cyan" />
+                <span>{problem.title}</span>
+              </span>
+              <span className="text-xs font-mono text-slate-500 dark:text-gray-400 hidden sm:inline">
+                ({currentLangConfig?.label || language})
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono text-slate-500 dark:text-gray-400 hidden sm:inline">
+                Press <kbd className="px-1.5 py-0.5 rounded bg-surface-secondary border border-surface-border text-[10px]">Esc</kbd> to exit
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(false)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-secondary border border-surface-border hover:bg-surface hover:border-forge-cyan text-xs font-mono text-slate-700 dark:text-gray-200 transition-colors"
+                title="Exit Fullscreen (Esc)"
+              >
+                <Minimize2 className="w-3.5 h-3.5 text-forge-cyan" />
+                <span>Exit Fullscreen</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Fullscreen Code Editor Body */}
+          <div className="flex-1 min-h-0 bg-surface/10">
+            <CodeEditor
+              ref={editorRef}
+              value={code}
+              onChange={handleCodeChange}
+              language={language}
+              height="100%"
+              className="h-full w-full"
+            />
+          </div>
+
+          {/* Floating Run & Submit Bar at Bottom */}
+          <div className="border-t border-surface-border bg-surface/95 backdrop-blur-md px-6 py-3 flex items-center justify-between gap-4 shrink-0 shadow-2xl">
+            <span className="text-xs font-mono text-slate-500 dark:text-gray-400">
+              Runtime: {currentLangConfig?.label}
+            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleRunSampleTests}
+                disabled={isRunning}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold font-mono text-slate-700 hover:text-slate-950 dark:text-gray-200 bg-surface-secondary border border-surface-border hover:border-forge-cyan/40 hover:text-forge-cyan active:scale-95 transition-all disabled:opacity-50"
+              >
+                {isRunning ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-forge-cyan" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                )}
+                <span>Run Tests</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={isRunning}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-semibold font-mono text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50 font-bold"
+              >
+                {isRunning ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-white dark:text-background" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>Submit Solution</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Celebration Confetti & Dialog on Accepted Solution */}
       <CelebrationOverlay
