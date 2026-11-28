@@ -39,7 +39,7 @@ export function HeroSection() {
             {/* Headline with Text Gradient */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.15]">
               Master Algorithms in{" "}
-              <span className="text-gradient-neon block sm:inline">
+              <span className="text-gradient-neon block sm:inline text-shimmer">
                 Futuristic 3D.
               </span>{" "}
               Zero Cost. Zero Limits.
@@ -55,7 +55,8 @@ export function HeroSection() {
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
               <Link
                 href="/problems"
-                className="group relative inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:shadow-cyan-400/60 hover:scale-[1.03] active:scale-[0.98] transition-all duration-200 w-full sm:w-auto"
+                data-magnetic="true"
+                className="group relative inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:shadow-cyan-400/60 hover:scale-[1.03] active:scale-[0.98] transition-all duration-200 w-full sm:w-auto btn-magnetic"
               >
                 <Sparkles className="w-4 h-4 text-white dark:text-background group-hover:rotate-12 transition-transform" />
                 <span>Start Solving Now</span>

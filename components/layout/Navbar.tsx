@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { siteConfig } from "@/config/site";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { MouseTrailToggle } from "@/components/ui/MouseTrailToggle";
+import { EffectsMenu } from "@/components/effects/EffectsMenu";
 import { ShareButton } from "@/components/ui/ShareButton";
 import { Code2, Menu, X, Sparkles, Terminal } from "lucide-react";
 
@@ -60,7 +60,7 @@ export function Navbar() {
             size="sm"
             buttonText="Share"
           />
-          <MouseTrailToggle />
+          <EffectsMenu />
           <ThemeToggle />
           <Link
             href="/problems"
@@ -73,7 +73,7 @@ export function Navbar() {
 
         {/* Mobile Menu Button */}
         <div className="flex md:hidden items-center gap-2">
-          <MouseTrailToggle />
+          <EffectsMenu />
           <ThemeToggle />
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

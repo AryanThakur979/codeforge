@@ -65,6 +65,7 @@ export function CelebrationOverlay({
           >
             {/* Background glowing ring */}
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-48 bg-forge-cyan/20 rounded-full blur-[70px] pointer-events-none" />
+            <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-forge-cyan via-forge-purple to-emerald-400 opacity-25 blur-xl animate-pulse pointer-events-none" />
 
             <div className="relative z-10 flex flex-col items-center">
               <div className="flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500/20 via-surface to-forge-cyan/20 border border-emerald-400/40 shadow-[0_0_20px_rgba(16,185,129,0.3)] mb-4">

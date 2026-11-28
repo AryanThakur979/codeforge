@@ -234,6 +234,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   // Right column container measurement for editor & results panel split
   const rightColRef = useRef<HTMLDivElement>(null);
   const [rightColHeight, setRightColHeight] = useState(700);
+  const [isShakingResults, setIsShakingResults] = useState(false);
 
   // Results panel split & collapse state (persisted in localStorage)
   const [resultsState, setResultsState] = useState<{ height: number; isCollapsed: boolean }>(() => {
@@ -553,7 +554,13 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
         showCustomInput && customInputText.trim() ? customInputText : undefined
       );
       setResults(res);
+      if (!res.allPassed) {
+        setIsShakingResults(true);
+        setTimeout(() => setIsShakingResults(false), 450);
+      }
     } catch (e: any) {
+      setIsShakingResults(true);
+      setTimeout(() => setIsShakingResults(false), 450);
       setResults({
         results: [],
         status: "error",
@@ -589,8 +596,13 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
         markProblemSolved(problem.slug, problem.title, language, res.totalRuntime, code);
         setLastPassedRuntime(res.totalRuntime);
         setCelebrationOpen(true);
+      } else {
+        setIsShakingResults(true);
+        setTimeout(() => setIsShakingResults(false), 450);
       }
     } catch (e: any) {
+      setIsShakingResults(true);
+      setTimeout(() => setIsShakingResults(false), 450);
       setResults({
         results: [],
         status: "error",
@@ -1223,6 +1235,8 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
           {/* Test Results & Console Panel */}
           <div
             className={`shrink-0 overflow-hidden border-t border-surface-border transition-[height] duration-75 ${
+              isShakingResults ? "animate-shake" : ""
+            } ${
               mobileTab === "editor" || mobileTab === "scratchpad" ? "hidden lg:flex flex-col" : "flex flex-col"
             }`}
             style={{

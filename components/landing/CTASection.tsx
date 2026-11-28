@@ -23,7 +23,8 @@ export function CTASection() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               href="/problems"
-              className="group inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl font-bold text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:shadow-cyan-400/60 hover:scale-105 active:scale-[0.98] transition-all duration-200"
+              data-magnetic="true"
+              className="group inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl font-bold text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:shadow-cyan-400/60 hover:scale-105 active:scale-[0.98] transition-all duration-200 btn-magnetic"
             >
               <Sparkles className="w-5 h-5" />
               <span>Browse All Problems</span>

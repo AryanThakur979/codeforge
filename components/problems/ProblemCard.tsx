@@ -19,7 +19,9 @@ export function ProblemCard({ problem, isSolved, index }: ProblemCardProps) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay: Math.min(index * 0.04, 0.4) }}
       whileHover={{ y: -3, transition: { duration: 0.15 } }}
-      className={`group relative rounded-xl border p-5 transition-all duration-200 ${
+      data-spotlight="true"
+      data-tilt="true"
+      className={`group relative rounded-xl border p-5 transition-all duration-200 spotlight-card tilt-card ${
         isSolved
           ? "border-emerald-500/40 bg-surface/80 shadow-[0_0_15px_rgba(16,185,129,0.12)]"
           : "border-surface-border bg-surface/40 hover:bg-surface-secondary/70 hover:border-forge-cyan/40"

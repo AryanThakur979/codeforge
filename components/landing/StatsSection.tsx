@@ -23,7 +23,8 @@ export function StatsSection() {
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.4, delay: i * 0.1 }}
-              className="p-6 rounded-2xl border border-surface-border bg-surface/40 backdrop-blur-md"
+              data-spotlight="true"
+              className="p-6 rounded-2xl border border-surface-border bg-surface/40 backdrop-blur-md spotlight-card"
             >
               <div className="text-3xl sm:text-4xl font-extrabold text-gradient-neon font-mono mb-1">
                 {s.value}

@@ -83,7 +83,8 @@ export function FeaturesSection() {
                 viewport={{ once: true }}
                 transition={{ duration: 0.5, delay: index * 0.08 }}
                 whileHover={{ y: -6, transition: { duration: 0.2 } }}
-                className="group relative rounded-2xl border border-surface-border bg-surface/40 hover:bg-surface-secondary/70 p-6 backdrop-blur-xl transition-all duration-300"
+                data-spotlight="true"
+                className="group relative rounded-2xl border border-surface-border bg-surface/40 hover:bg-surface-secondary/70 p-6 backdrop-blur-xl transition-all duration-300 spotlight-card"
               >
                 <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-surface-secondary border border-surface-border group-hover:border-forge-cyan/50 mb-5 transition-colors">
                   <Icon className="w-6 h-6 text-forge-cyan group-hover:scale-110 transition-transform" />
