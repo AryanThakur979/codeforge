@@ -272,7 +272,7 @@ export default function AboutPage() {
             </p>
 
             {/* Social Buttons & Feedback */}
-            <div className="pt-2 flex flex-wrap items-center gap-2">
+            <div className="pt-2 flex flex-wrap items-center gap-2.5">
               {socialLinks.map((s) => {
                 const Icon = s.icon;
                 return (
@@ -282,7 +282,7 @@ export default function AboutPage() {
                     target={s.isMailto ? undefined : "_blank"}
                     rel={s.isMailto ? undefined : "noopener noreferrer"}
                     aria-label={`${ownerDisplayName}'s ${s.name}`}
-                    className="min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border border-surface-border text-slate-600 dark:text-gray-300 hover:text-forge-cyan hover:bg-forge-cyan/10 hover:border-forge-cyan/40 transition-all inline-flex items-center gap-2 text-xs font-mono font-medium"
+                    className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/10 dark:bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/20 dark:hover:bg-forge-cyan/25 hover:border-forge-cyan/50 transition-all inline-flex items-center gap-2 text-xs font-mono font-semibold"
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span>{s.name}</span>
@@ -295,9 +295,9 @@ export default function AboutPage() {
                 href={feedbackHref}
                 target={owner.email ? undefined : "_blank"}
                 rel={owner.email ? undefined : "noopener noreferrer"}
-                className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/25 transition-all inline-flex items-center gap-1.5 text-xs font-mono font-semibold"
+                className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-forge-cyan/10 dark:bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30 hover:bg-forge-cyan/20 dark:hover:bg-forge-cyan/25 hover:border-forge-cyan/50 transition-all inline-flex items-center gap-2 text-xs font-mono font-semibold"
               >
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <MessageSquare className="w-4 h-4 shrink-0" />
                 <span>Send Feedback</span>
               </a>
             </div>
