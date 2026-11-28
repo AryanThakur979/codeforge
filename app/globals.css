@@ -219,3 +219,14 @@ option {
     scroll-behavior: auto !important;
   }
 }
+
+/* CodeMirror Editor Full-Height Stretch & Internal Scroll */
+.cm-editor {
+  height: 100% !important;
+}
+
+.cm-scroller {
+  overflow: auto !important;
+  font-family: var(--font-mono);
+}
+

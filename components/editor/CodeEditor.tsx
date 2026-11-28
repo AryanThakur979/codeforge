@@ -20,7 +20,7 @@ interface CodeEditorProps {
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
-  ({ value, onChange, language, height = "400px", className = "" }, ref) => {
+  ({ value, onChange, language, height = "100%", className = "" }, ref) => {
     const { theme } = useCodeForgeStore();
     const cmRef = useRef<ReactCodeMirrorRef>(null);
     const [langExtension, setLangExtension] = useState<any[]>([]);
@@ -111,11 +111,11 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     }, [language]);
 
     return (
-      <div className={`relative overflow-hidden font-mono text-sm ${className}`}>
+      <div className={`relative overflow-hidden font-mono text-sm h-full w-full flex-1 flex flex-col min-h-0 ${className}`}>
         <CodeMirror
           ref={cmRef}
           value={value}
-          height={height}
+          height={height || "100%"}
           extensions={langExtension}
           theme={theme === "dark" ? oneDark : "light"}
           onChange={onChange}
@@ -145,7 +145,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             completionKeymap: true,
             lintKeymap: true,
           }}
-          className="h-full border-none outline-none font-mono text-[13px] leading-relaxed"
+          className="h-full w-full flex-1 min-h-0 border-none outline-none font-mono text-[13px] leading-relaxed"
         />
       </div>
     );

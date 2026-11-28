@@ -40,6 +40,14 @@ import { getStarterCode } from "@/lib/codeTemplates";
 import { LanguageSelectorModal } from "@/components/editor/LanguageSelectorModal";
 import { LANGUAGES_MAP, getLanguageConfig } from "@/lib/runners/languages.config";
 import { PROBLEM_IO_SPECS } from "@/data/problems/ioSpecs";
+import { Scratchpad } from "@/components/editor/scratchpad/Scratchpad";
+import { safeGetStorage, safeSetStorage } from "@/components/editor/scratchpad/useStorage";
+import {
+  DEFAULT_DRAWER_HEIGHT,
+  MIN_DRAWER_HEIGHT,
+  MIN_EDITOR_HEIGHT,
+  DrawerState,
+} from "@/components/editor/scratchpad/types";
 
 interface ProblemWorkspaceProps {
   slug: string;
@@ -77,7 +85,9 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   });
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [code, setCode] = useState<string>("");
-  const [mobileTab, setMobileTab] = useState<"description" | "hints" | "editor" | "results">("description");
+  const [mobileTab, setMobileTab] = useState<
+    "description" | "hints" | "editor" | "results" | "scratchpad"
+  >("description");
   const [leftTab, setLeftTab] = useState<"description" | "hints">("description");
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<RunnerResponse | null>(null);
@@ -90,6 +100,136 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   const [customInputText, setCustomInputText] = useState("");
 
   const editorRef = useRef<CodeEditorHandle>(null);
+  const middleContainerRef = useRef<HTMLDivElement>(null);
+  const [containerHeight, setContainerHeight] = useState(500);
+
+  // Scratchpad drawer state (persisted in localStorage, auto-collapses on screens < 800px)
+  const [drawerState, setDrawerState] = useState<DrawerState>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = safeGetStorage<DrawerState | null>(
+          "codeforge_scratchpad_drawer_state",
+          null
+        );
+        if (saved && typeof saved.isCollapsed === "boolean") {
+          return saved;
+        }
+        const isShortScreen = window.innerHeight < 800;
+        return {
+          isCollapsed: isShortScreen,
+          height: DEFAULT_DRAWER_HEIGHT,
+          isMaximized: false,
+        };
+      } catch {}
+    }
+    return {
+      isCollapsed: false,
+      height: DEFAULT_DRAWER_HEIGHT,
+      isMaximized: false,
+    };
+  });
+
+  const isDraggingDividerRef = useRef(false);
+  const dragStartYRef = useRef(0);
+  const dragStartHeightRef = useRef(DEFAULT_DRAWER_HEIGHT);
+
+  // Observe middle container height for desktop flex limits
+  useEffect(() => {
+    const el = middleContainerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.height > 0) {
+          setContainerHeight(Math.round(entry.contentRect.height));
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Compute drawer limits: editor never smaller than 220px, Scratchpad between 120px and 60% of free height
+  const maxDrawerHeight = Math.max(
+    MIN_DRAWER_HEIGHT,
+    Math.min(containerHeight - MIN_EDITOR_HEIGHT, Math.floor(containerHeight * 0.6))
+  );
+  const effectiveDrawerHeight = Math.max(
+    MIN_DRAWER_HEIGHT,
+    Math.min(drawerState.height || DEFAULT_DRAWER_HEIGHT, maxDrawerHeight)
+  );
+
+  const updateDrawerState = (partial: Partial<DrawerState>) => {
+    setDrawerState((prev) => {
+      const next = { ...prev, ...partial };
+      safeSetStorage("codeforge_scratchpad_drawer_state", next);
+      return next;
+    });
+  };
+
+  const handleToggleDrawerCollapse = () => {
+    updateDrawerState({ isCollapsed: !drawerState.isCollapsed });
+  };
+
+  const handleToggleDrawerMaximize = () => {
+    updateDrawerState({ isMaximized: !drawerState.isMaximized });
+  };
+
+  const handleDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    isDraggingDividerRef.current = true;
+    dragStartYRef.current = e.clientY;
+    dragStartHeightRef.current = drawerState.isMaximized
+      ? maxDrawerHeight
+      : effectiveDrawerHeight;
+  };
+
+  const handleDividerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingDividerRef.current) return;
+    const deltaY = dragStartYRef.current - e.clientY;
+    const newHeight = Math.max(
+      MIN_DRAWER_HEIGHT,
+      Math.min(dragStartHeightRef.current + deltaY, maxDrawerHeight)
+    );
+    setDrawerState((prev) => ({
+      ...prev,
+      height: newHeight,
+      isCollapsed: false,
+      isMaximized: false,
+    }));
+  };
+
+  const handleDividerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingDividerRef.current) return;
+    isDraggingDividerRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    safeSetStorage("codeforge_scratchpad_drawer_state", drawerState);
+  };
+
+  const handleDividerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleToggleDrawerCollapse();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const newHeight = Math.min(effectiveDrawerHeight + 20, maxDrawerHeight);
+      updateDrawerState({ height: newHeight, isCollapsed: false, isMaximized: false });
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (effectiveDrawerHeight - 20 < MIN_DRAWER_HEIGHT) {
+        updateDrawerState({ isCollapsed: true });
+      } else {
+        updateDrawerState({
+          height: effectiveDrawerHeight - 20,
+          isCollapsed: false,
+          isMaximized: false,
+        });
+      }
+    }
+  };
 
   useEffect(() => {
     setHydrated();
@@ -352,7 +492,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   return (
     <div
       className={`flex flex-col w-full ${
-        isFullscreen ? "fixed inset-0 z-50 bg-background" : "min-h-[calc(100vh-4rem)]"
+        isFullscreen ? "fixed inset-0 z-50 bg-background" : "min-h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)]"
       }`}
     >
       {/* Top Breadcrumb & Navigation Bar */}
@@ -415,10 +555,10 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
       </div>
 
       {/* Mobile Tab Switcher */}
-      <div className="lg:hidden flex border-b border-surface-border bg-surface/90 text-xs font-mono">
+      <div className="lg:hidden flex border-b border-surface-border bg-surface/90 text-xs font-mono overflow-x-auto">
         <button
           onClick={() => setMobileTab("description")}
-          className={`flex-1 py-2.5 text-center font-medium border-b-2 transition-colors ${
+          className={`flex-1 py-2.5 px-2 text-center font-medium border-b-2 transition-colors whitespace-nowrap ${
             mobileTab === "description"
               ? "border-forge-cyan text-forge-cyan bg-surface-secondary/50 font-semibold"
               : "border-transparent text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white"
@@ -428,18 +568,18 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
         </button>
         <button
           onClick={() => setMobileTab("hints")}
-          className={`flex-1 py-2.5 text-center font-medium border-b-2 transition-colors flex items-center justify-center gap-1 ${
+          className={`flex-1 py-2.5 px-2 text-center font-medium border-b-2 transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
             mobileTab === "hints"
               ? "border-forge-cyan text-forge-cyan bg-surface-secondary/50 font-semibold"
               : "border-transparent text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white"
           }`}
         >
           <Sparkles className="w-3 h-3 text-forge-cyan" />
-          <span>AI Hints</span>
+          <span>Hints</span>
         </button>
         <button
           onClick={() => setMobileTab("editor")}
-          className={`flex-1 py-2.5 text-center font-medium border-b-2 transition-colors ${
+          className={`flex-1 py-2.5 px-2 text-center font-medium border-b-2 transition-colors whitespace-nowrap ${
             mobileTab === "editor"
               ? "border-forge-cyan text-forge-cyan bg-surface-secondary/50 font-semibold"
               : "border-transparent text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white"
@@ -449,13 +589,23 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
         </button>
         <button
           onClick={() => setMobileTab("results")}
-          className={`flex-1 py-2.5 text-center font-medium border-b-2 transition-colors ${
+          className={`flex-1 py-2.5 px-2 text-center font-medium border-b-2 transition-colors whitespace-nowrap ${
             mobileTab === "results"
               ? "border-forge-cyan text-forge-cyan bg-surface-secondary/50 font-semibold"
               : "border-transparent text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white"
           }`}
         >
           Results {results ? `(${results.allPassed ? "Pass" : "Fail"})` : ""}
+        </button>
+        <button
+          onClick={() => setMobileTab("scratchpad")}
+          className={`flex-1 py-2.5 px-2 text-center font-medium border-b-2 transition-colors whitespace-nowrap flex items-center justify-center gap-1 ${
+            mobileTab === "scratchpad"
+              ? "border-forge-cyan text-forge-cyan bg-surface-secondary/50 font-semibold"
+              : "border-transparent text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white"
+          }`}
+        >
+          <span>Scratchpad</span>
         </button>
       </div>
 
@@ -740,23 +890,99 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
             }}
           />
 
-          {/* CodeMirror 6 Editor Container */}
+          {/* Middle Area: CodeMirror 6 Editor & Desktop Scratchpad Drawer / Mobile Scratchpad View */}
           <div
-            className={`flex-1 overflow-auto bg-surface/20 ${
-              mobileTab === "results" ? "hidden lg:block" : "block"
-            }`}
+            ref={middleContainerRef}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden relative"
           >
-            <CodeEditor
-              ref={editorRef}
-              value={code}
-              onChange={handleCodeChange}
-              language={language}
-              height={isFullscreen ? "calc(100vh - 280px)" : "420px"}
-            />
+            {/* Mobile Scratchpad View (Shown on small screens when Scratchpad tab is active) */}
+            <div
+              className={`lg:hidden h-full w-full flex-col min-h-0 overflow-hidden ${
+                mobileTab === "scratchpad" ? "flex" : "hidden"
+              }`}
+            >
+              <Scratchpad
+                slug={problem.slug}
+                problemTags={problem.tags}
+                isMobile={true}
+              />
+            </div>
+
+            {/* CodeMirror 6 Editor Container */}
+            <div
+              className={`min-h-0 overflow-hidden flex flex-col bg-surface/20 ${
+                mobileTab === "scratchpad" || mobileTab === "results"
+                  ? "hidden lg:flex"
+                  : "flex"
+              }`}
+              style={{
+                flex:
+                  drawerState.isCollapsed || isFullscreen
+                    ? "1 1 0%"
+                    : drawerState.isMaximized
+                    ? `1 1 ${Math.max(MIN_EDITOR_HEIGHT, containerHeight - maxDrawerHeight - 8)}px`
+                    : `1 1 ${Math.max(MIN_EDITOR_HEIGHT, containerHeight - effectiveDrawerHeight - 8)}px`,
+                minHeight: `${MIN_EDITOR_HEIGHT}px`,
+              }}
+            >
+              <CodeEditor
+                ref={editorRef}
+                value={code}
+                onChange={handleCodeChange}
+                language={language}
+                height="100%"
+                className="h-full w-full flex-1 min-h-0"
+              />
+            </div>
+
+            {/* Desktop Draggable Divider (Hidden when drawer is collapsed) */}
+            {!drawerState.isCollapsed && !isFullscreen && (
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-orientation="horizontal"
+                aria-label="Resize Scratchpad drawer"
+                aria-valuenow={drawerState.isMaximized ? maxDrawerHeight : effectiveDrawerHeight}
+                aria-valuemin={MIN_DRAWER_HEIGHT}
+                aria-valuemax={maxDrawerHeight}
+                onPointerDown={handleDividerPointerDown}
+                onPointerMove={handleDividerPointerMove}
+                onPointerUp={handleDividerPointerUp}
+                onKeyDown={handleDividerKeyDown}
+                className="hidden lg:flex items-center justify-center h-2 w-full bg-surface-border/50 hover:bg-forge-cyan/40 active:bg-forge-cyan cursor-row-resize select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan transition-colors group z-20 shrink-0"
+                title="Drag to resize Scratchpad (Arrow keys to resize, Enter to toggle)"
+              >
+                <div className="w-12 h-1 rounded-full bg-slate-400 dark:bg-gray-500 group-hover:bg-forge-cyan transition-colors" />
+              </div>
+            )}
+
+            {/* Desktop Collapsible & Vertically Resizable Scratchpad Drawer */}
+            {!isFullscreen && (
+              <div
+                className="hidden lg:flex flex-col shrink-0 overflow-hidden z-10 transition-[height] duration-75"
+                style={{
+                  height: drawerState.isCollapsed
+                    ? "40px"
+                    : drawerState.isMaximized
+                    ? `${maxDrawerHeight}px`
+                    : `${effectiveDrawerHeight}px`,
+                }}
+              >
+                <Scratchpad
+                  slug={problem.slug}
+                  problemTags={problem.tags}
+                  isMobile={false}
+                  isCollapsed={drawerState.isCollapsed}
+                  isMaximized={drawerState.isMaximized}
+                  onToggleCollapse={handleToggleDrawerCollapse}
+                  onToggleMaximize={handleToggleDrawerMaximize}
+                />
+              </div>
+            )}
           </div>
 
           {/* Action Execution Bar */}
-          <div className="border-t border-b border-surface-border bg-surface/90 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+          <div className="border-t border-b border-surface-border bg-surface/90 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shrink-0">
             <span className="text-[11px] font-mono text-slate-500 dark:text-gray-400 hidden sm:inline">
               Runtime:{" "}
               {language === "python3" || language === "python"
@@ -814,7 +1040,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
 
           {/* Optional Custom Input Drawer */}
           {showCustomInput && (
-            <div className="p-3 bg-surface/90 border-b border-surface-border space-y-1.5 font-mono text-xs">
+            <div className="p-3 bg-surface/90 border-b border-surface-border space-y-1.5 font-mono text-xs shrink-0">
               <div className="flex items-center justify-between text-slate-600 dark:text-gray-400 text-[11px]">
                 <span>Custom Standard Input (stdin):</span>
                 <button
@@ -837,8 +1063,8 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
 
           {/* Test Results & Console Panel */}
           <div
-            className={`flex-1 min-h-[220px] max-h-[340px] border-t border-surface-border ${
-              mobileTab === "editor" ? "hidden lg:block" : "block"
+            className={`min-h-[220px] max-h-[320px] shrink-0 border-t border-surface-border ${
+              mobileTab === "editor" || mobileTab === "scratchpad" ? "hidden lg:block" : "block"
             }`}
           >
             <TestResultsPanel
