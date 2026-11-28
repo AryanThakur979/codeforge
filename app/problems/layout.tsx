@@ -16,12 +16,14 @@ export const metadata: Metadata = {
     url: `${siteConfig.url}/problems`,
     type: "website",
     siteName: siteConfig.name,
+    images: ["/og-image.png"],
   },
   twitter: {
     card: "summary_large_image",
     title: `Problems Directory | ${siteConfig.name}`,
     description:
       `Practice 3,000+ data structures and algorithm interview problems for free on ${siteConfig.name} with multi-language execution in ${SUPPORTED_LANGUAGES_COUNT}+ runtimes.`,
+    images: ["/og-image.png"],
   },
 };
 

@@ -41,11 +41,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: problemUrl,
       type: "website",
       siteName: siteConfig.name,
+      images: ["/og-image.png"],
     },
     twitter: {
       card: "summary_large_image",
       title: `${problem.title} (${problem.difficulty}) | ${siteConfig.name}`,
       description: `Practice ${problem.title} on ${siteConfig.name}. 100% free coding platform.`,
+      images: ["/og-image.png"],
     },
   };
 }
