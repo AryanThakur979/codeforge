@@ -2,12 +2,13 @@
 
 import { motion } from "framer-motion";
 import { siteConfig } from "@/config/site";
+import { SUPPORTED_LANGUAGES_COUNT } from "@/lib/runners/languages.config";
 
 const stats = [
   { value: "3,000+", label: "Algorithmic Challenges", sub: "Easy, Medium & Hard" },
   { value: "100%", label: "Free Forever", sub: "No Credit Card Needed" },
-  { value: "< 5ms", label: "Browser Execution", sub: "Sandboxed Web Workers" },
-  { value: "0", label: "External Tracking", sub: "100% Privacy Preserving" },
+  { value: `${SUPPORTED_LANGUAGES_COUNT}+`, label: "Languages Supported", sub: "Python 3, JS, C++, & More" },
+  { value: "0", label: "Mandatory Logins", sub: "Progress Saved in Browser" },
 ];
 
 export function StatsSection() {

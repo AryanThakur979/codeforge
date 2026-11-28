@@ -5,6 +5,7 @@ import confetti from "canvas-confetti";
 import { motion, AnimatePresence } from "framer-motion";
 import { Trophy, ArrowRight, RotateCcw, CheckCircle2, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { ShareButton } from "@/components/ui/ShareButton";
 
 interface CelebrationOverlayProps {
   isOpen: boolean;
@@ -94,6 +95,18 @@ export function CelebrationOverlay({
                   <span>Mastery: Solved with 0 hints!</span>
                 </div>
               )}
+
+              {/* Share Your Win */}
+              <div className="w-full pt-3">
+                <ShareButton
+                  variant="neon"
+                  size="md"
+                  buttonText="Share Your Win"
+                  title={`I just solved ${problemTitle} on CodeForge!`}
+                  text={`I just solved ${problemTitle} on CodeForge in ${runtime}ms! Try solving it yourself for free:`}
+                  className="w-full justify-center"
+                />
+              </div>
             </div>
 
             {/* Actions */}

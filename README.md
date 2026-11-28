@@ -272,7 +272,7 @@ Your production platform will be live globally in under 60 seconds with SSL, edg
 
 ## 🔒 Privacy & Local Data Storage
 
-- **Zero Tracking**: CodeForge does not store your code or personal metrics on external cloud databases.
+- **Local-First Privacy**: CodeForge does not store your code or personal metrics on external databases; your progress and drafts live in your browser's local storage.
 - **Portability**: Back up your progress anytime via **Dashboard &rarr; Export JSON**.
 - **Cross-device Transfer**: Import your JSON backup on any device to continue your streak.
 

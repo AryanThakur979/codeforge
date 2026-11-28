@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { siteConfig } from "@/config/site";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { ShareButton } from "@/components/ui/ShareButton";
 import { Code2, Menu, X, Sparkles, Terminal } from "lucide-react";
 
 export function Navbar() {
@@ -53,6 +54,11 @@ export function Navbar() {
 
         {/* Action Controls & Theme Toggle */}
         <div className="hidden md:flex items-center gap-3">
+          <ShareButton
+            variant="ghost"
+            size="sm"
+            buttonText="Share"
+          />
           <ThemeToggle />
           <Link
             href="/problems"

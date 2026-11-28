@@ -33,7 +33,7 @@ export function HeroSection() {
             {/* Pill Badge */}
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-forge-cyan/10 border border-forge-cyan/30 text-forge-cyan text-xs font-mono tracking-wide shadow-neon-cyan">
               <span className="w-2 h-2 rounded-full bg-forge-cyan animate-pulse" />
-              <span>Next-Gen Browser Sandboxed Practice • 100% Free</span>
+              <span>Free Algorithmic Practice • In-Browser Runtimes • No Login</span>
             </div>
 
             {/* Headline with Text Gradient */}
@@ -47,8 +47,8 @@ export function HeroSection() {
 
             {/* Subtitle */}
             <p className="text-base sm:text-lg text-slate-600 dark:text-gray-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-              Sharpen your coding skills with instant, sandboxed JavaScript &amp; Python
-              execution inside your browser. No servers, no sign-ups, and no paywalls.
+              Sharpen your algorithmic intuition with in-browser JavaScript &amp; Python
+              runtimes, 33+ multi-language compilers, and progress saved in your browser.
             </p>
 
             {/* CTAs */}

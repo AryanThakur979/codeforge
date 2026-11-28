@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { siteConfig } from "@/config/site";
+import { siteConfig, isValidOwnerLink, getOwnerDisplayName } from "@/config/site";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 
@@ -21,8 +21,8 @@ export const metadata: Metadata = {
     "c++ online judge",
     "data structures",
   ],
-  authors: [{ name: siteConfig.author.name, url: siteConfig.author.github }],
-  creator: siteConfig.author.name,
+  authors: [{ name: getOwnerDisplayName(), url: siteConfig.repoUrl }],
+  creator: getOwnerDisplayName(),
   alternates: {
     canonical: "/",
   },
@@ -30,21 +30,13 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: siteConfig.url,
-    title: siteConfig.name,
+    title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.description,
     siteName: siteConfig.name,
-    images: [
-      {
-        url: "/favicon.svg",
-        width: 1200,
-        height: 630,
-        alt: siteConfig.name,
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: siteConfig.name,
+    title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.description,
   },
   icons: {
@@ -57,6 +49,53 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const owner = siteConfig.owner;
+  const ownerName = getOwnerDisplayName();
+
+  // Social URLs for Person Schema (only valid, non-empty, non-placeholder URLs)
+  const ownerSameAs = [
+    owner.githubUrl,
+    owner.linkedinUrl,
+    owner.xUrl,
+    owner.instagramUrl,
+    owner.websiteUrl,
+  ].filter(isValidOwnerLink);
+
+  const websiteSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: siteConfig.name,
+    url: siteConfig.url,
+    description: siteConfig.description,
+  };
+
+  const personSchema: Record<string, any> = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: ownerName,
+  };
+
+  if (owner.tagline && owner.tagline !== "YOUR_TAGLINE") {
+    personSchema.jobTitle = owner.tagline;
+    personSchema.description = owner.tagline;
+  }
+  if (owner.email && owner.email.includes("@")) {
+    personSchema.email = owner.email;
+  }
+  if (owner.websiteUrl && isValidOwnerLink(owner.websiteUrl)) {
+    personSchema.url = owner.websiteUrl;
+  }
+  if (owner.avatarUrl) {
+    personSchema.image = owner.avatarUrl.startsWith("http")
+      ? owner.avatarUrl
+      : `${siteConfig.url}${owner.avatarUrl.startsWith("/") ? "" : "/"}${owner.avatarUrl}`;
+  }
+  if (ownerSameAs.length > 0) {
+    personSchema.sameAs = ownerSameAs;
+  }
+
+  const jsonLdData = [websiteSchema, personSchema];
+
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
@@ -74,6 +113,12 @@ export default function RootLayout({
                 }
               } catch (e) {}
             `,
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLdData),
           }}
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
