@@ -2,11 +2,15 @@ import { CodeRunner, RunnerResponse, ExecutionResult, TestCaseInput } from "./ty
 
 const WORKER_SCRIPT = `
 function compareTokens(actual, expected) {
-  const actualStr = typeof actual === "object" ? JSON.stringify(actual) : String(actual ?? "");
-  const expectedStr = typeof expected === "object" ? JSON.stringify(expected) : String(expected ?? "");
+  function toCleanTokens(val) {
+    if (val === null || val === undefined) return [];
+    let s = typeof val === "object" ? JSON.stringify(val) : String(val);
+    s = s.replace(/\\[/g, " ").replace(/\\]/g, " ").replace(/,/g, " ");
+    return s.trim().split(/\\s+/).filter(Boolean);
+  }
 
-  const aTokens = actualStr.trim().split(/\\s+/).filter(Boolean);
-  const eTokens = expectedStr.trim().split(/\\s+/).filter(Boolean);
+  const aTokens = toCleanTokens(actual);
+  const eTokens = toCleanTokens(expected);
 
   if (aTokens.length !== eTokens.length) return false;
 
@@ -61,7 +65,7 @@ function deepEqual(a, b) {
 }
 
 self.onmessage = function (e) {
-  const { code, functionName, testCases } = e.data;
+  const { type, code, functionName, testCase, testCases } = e.data;
   const capturedLogs = [];
 
   const originalLog = console.log;
@@ -77,103 +81,135 @@ self.onmessage = function (e) {
     }
   };
 
+  if (type === "compile_check") {
+    try {
+      new Function("require", "process", code);
+      self.postMessage({ type: "compile_success" });
+    } catch (err) {
+      self.postMessage({
+        type: "compilation_error",
+        error: err.message || String(err),
+      });
+    }
+    return;
+  }
+
+  function executeTestCase(tc) {
+    capturedLogs.length = 0;
+
+    let stdinStr = "";
+    if (tc.stdin !== undefined) {
+      stdinStr = String(tc.stdin);
+    } else if (typeof tc.input === "string") {
+      stdinStr = tc.input;
+    } else if (Array.isArray(tc.input) && tc.input.length === 1 && typeof tc.input[0] === "string") {
+      stdinStr = tc.input[0];
+    } else if (Array.isArray(tc.input)) {
+      stdinStr = tc.input.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join("\\n");
+    } else {
+      stdinStr = String(tc.input || "");
+    }
+
+    let actual = null;
+    let passed = false;
+    let error = undefined;
+    const start = performance.now();
+
+    try {
+      const fakeFs = {
+        readFileSync: function () {
+          return stdinStr;
+        },
+      };
+
+      const runnerFn = new Function(
+        "require",
+        "process",
+        code +
+          "; return { " +
+          "fn: typeof " + (functionName || "null") + " === 'function' ? " + (functionName || "null") + " : null, " +
+          "solve: typeof solve === 'function' ? solve : null " +
+          "};"
+      );
+
+      const scope = runnerFn(
+        function (mod) {
+          if (mod === "fs") return fakeFs;
+          return {};
+        },
+        {
+          stdin: {
+            read: () => stdinStr,
+          },
+        }
+      );
+
+      if (scope.fn && Array.isArray(tc.input) && typeof tc.input !== "string") {
+        let clonedInput;
+        try {
+          clonedInput = JSON.parse(JSON.stringify(tc.input));
+        } catch {
+          clonedInput = tc.input;
+        }
+        actual = scope.fn(...clonedInput);
+        passed = deepEqual(actual, tc.expected) || compareTokens(actual, tc.expected);
+      } else {
+        if (scope.solve) {
+          scope.solve();
+        }
+        const stdoutStr = capturedLogs.join("\\n");
+        actual = stdoutStr;
+        passed = compareTokens(stdoutStr, tc.expected);
+      }
+    } catch (runErr) {
+      passed = false;
+      error = runErr.message || String(runErr);
+    }
+
+    const end = performance.now();
+    const duration = end - start;
+
+    return {
+      testCaseId: tc.id,
+      passed,
+      input: tc.input,
+      expected: tc.expected,
+      actual,
+      runtime: duration,
+      logs: [...capturedLogs],
+      error,
+    };
+  }
+
+  if (type === "run_single_test") {
+    try {
+      const res = executeTestCase(testCase || {});
+      self.postMessage({
+        type: "single_test_result",
+        result: res,
+        logs: [...capturedLogs],
+      });
+    } catch (err) {
+      self.postMessage({
+        type: "error",
+        error: err.message || String(err),
+        logs: capturedLogs,
+      });
+    }
+    return;
+  }
+
+  // Fallback batch mode
   try {
     const results = [];
     let allPassed = true;
     let totalRuntime = 0;
 
-    for (const tc of testCases) {
-      capturedLogs.length = 0; // reset logs per test case
-
-      // Determine stdin string
-      let stdinStr = "";
-      if (typeof tc.input === "string") {
-        stdinStr = tc.input;
-      } else if (Array.isArray(tc.input) && tc.input.length === 1 && typeof tc.input[0] === "string") {
-        stdinStr = tc.input[0];
-      } else if (Array.isArray(tc.input)) {
-        stdinStr = tc.input.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join("\\n");
-      } else {
-        stdinStr = String(tc.input || "");
-      }
-
-      // Prepare environment
-      let userFn = null;
-      let actual = null;
-      let passed = false;
-      let error = undefined;
-      const start = performance.now();
-
-      try {
-        // Execute with sandboxed environment providing fake require('fs')
-        const fakeFs = {
-          readFileSync: function (fd, enc) {
-            return stdinStr;
-          },
-        };
-
-        const runnerFn = new Function(
-          "require",
-          "process",
-          code +
-            "; return { " +
-            "fn: typeof " + (functionName || "null") + " === 'function' ? " + (functionName || "null") + " : null, " +
-            "solve: typeof solve === 'function' ? solve : null " +
-            "};"
-        );
-
-        const scope = runnerFn(
-          function (mod) {
-            if (mod === "fs") return fakeFs;
-            return {};
-          },
-          {
-            stdin: {
-              read: () => stdinStr,
-            },
-          }
-        );
-
-        if (scope.fn && Array.isArray(tc.input) && typeof tc.input !== "string") {
-          // Classic function execution
-          let clonedInput;
-          try {
-            clonedInput = JSON.parse(JSON.stringify(tc.input));
-          } catch {
-            clonedInput = tc.input;
-          }
-          actual = scope.fn(...clonedInput);
-          passed = deepEqual(actual, tc.expected) || compareTokens(actual, tc.expected);
-        } else {
-          // Stdin/Stdout execution
-          if (scope.solve) {
-            scope.solve();
-          }
-          const stdoutStr = capturedLogs.join("\\n");
-          actual = stdoutStr;
-          passed = compareTokens(stdoutStr, tc.expected);
-        }
-      } catch (runErr) {
-        passed = false;
-        error = runErr.message || String(runErr);
-      }
-
-      const end = performance.now();
-      const duration = end - start;
-      totalRuntime += duration;
-
-      if (!passed) allPassed = false;
-
-      results.push({
-        testCaseId: tc.id,
-        passed,
-        input: tc.input,
-        expected: tc.expected,
-        actual,
-        runtime: duration,
-        logs: [...capturedLogs],
-        error,
-      });
+    for (const tc of testCases || []) {
+      const r = executeTestCase(tc);
+      if (!r.passed) allPassed = false;
+      totalRuntime += r.runtime;
+      results.push(r);
     }
 
     self.postMessage({
@@ -205,12 +241,16 @@ export class JavaScriptRunner implements CodeRunner {
     return this.worker;
   }
 
-  public run(
-    code: string,
-    functionName: string,
-    testCases: TestCaseInput[],
-    timeoutMs = 8000
-  ): Promise<RunnerResponse> {
+  public terminateWorker(): void {
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {}
+      this.worker = null;
+    }
+  }
+
+  private executeWorkerTask(task: any, timeoutMs: number): Promise<any> {
     return new Promise((resolve) => {
       const worker = this.getOrCreateWorker();
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -224,19 +264,7 @@ export class JavaScriptRunner implements CodeRunner {
         if (!isResolved) {
           isResolved = true;
           cleanup();
-          try {
-            worker.terminate();
-            this.worker = null;
-          } catch {}
-
-          resolve({
-            results: [],
-            status: "tle",
-            totalRuntime: timeoutMs,
-            allPassed: false,
-            logs: [],
-            errorSummary: `Time Limit Exceeded: JavaScript code execution timed out after ${timeoutMs / 1000}s. Check for infinite loops.`,
-          });
+          resolve({ type: "timeout" });
         }
       }, timeoutMs);
 
@@ -245,37 +273,167 @@ export class JavaScriptRunner implements CodeRunner {
           isResolved = true;
           cleanup();
           worker.removeEventListener("message", messageHandler);
-
-          const { type, results, allPassed, totalRuntime, logs, error } = e.data;
-
-          if (type === "error") {
-            resolve({
-              results: [],
-              status: "error",
-              totalRuntime: 0,
-              allPassed: false,
-              logs: logs || [],
-              errorSummary: error || "JavaScript runtime evaluation error.",
-            });
-          } else {
-            resolve({
-              results: results || [],
-              status: allPassed ? "success" : "failed",
-              totalRuntime: Math.round(totalRuntime),
-              allPassed: !!allPassed,
-              logs: logs || [],
-            });
-          }
+          resolve(e.data);
         }
       };
 
       worker.addEventListener("message", messageHandler);
-      worker.postMessage({
-        code,
-        functionName,
-        testCases,
-      });
+      worker.postMessage(task);
     });
+  }
+
+  public async run(
+    code: string,
+    functionName: string,
+    testCases: TestCaseInput[],
+    perTestTimeoutMs = 3000
+  ): Promise<RunnerResponse> {
+    if (!testCases || testCases.length === 0) {
+      return {
+        results: [],
+        status: "success",
+        totalRuntime: 0,
+        allPassed: true,
+        logs: [],
+      };
+    }
+
+    // Step 1: Pre-compile syntax check
+    const compileCheck = await this.executeWorkerTask(
+      { type: "compile_check", code, functionName },
+      perTestTimeoutMs
+    );
+
+    if (compileCheck.type === "timeout") {
+      this.terminateWorker();
+      return {
+        results: [],
+        status: "tle",
+        totalRuntime: perTestTimeoutMs,
+        allPassed: false,
+        logs: [],
+        errorSummary: `Time Limit Exceeded: JavaScript syntax evaluation timed out after ${perTestTimeoutMs / 1000}s.`,
+        judgeResponse: {
+          verdict: "Time Limit Exceeded",
+          allPassed: false,
+          totalRuntimeMs: perTestTimeoutMs,
+          results: [],
+          mode: "run",
+        },
+      };
+    }
+
+    if (compileCheck.type === "compilation_error") {
+      return {
+        results: [],
+        status: "error",
+        totalRuntime: 0,
+        allPassed: false,
+        logs: [],
+        errorSummary: `SyntaxError: ${compileCheck.error || "JavaScript syntax error"}`,
+        judgeResponse: {
+          verdict: "Compilation Error",
+          allPassed: false,
+          totalRuntimeMs: 0,
+          results: [],
+          mode: "run",
+          compilationError: {
+            rawMessage: compileCheck.error || "JavaScript syntax error",
+            errors: [
+              {
+                line: 1,
+                message: compileCheck.error || "JavaScript syntax error",
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    // Step 2: Run each test case with hard 3.0s timeout
+    const results: ExecutionResult[] = [];
+    let totalRuntime = 0;
+    let allPassed = true;
+    let hasTimeout = false;
+
+    for (const tc of testCases) {
+      const taskRes = await this.executeWorkerTask(
+        { type: "run_single_test", code, functionName, testCase: tc },
+        perTestTimeoutMs
+      );
+
+      if (taskRes.type === "timeout") {
+        hasTimeout = true;
+        allPassed = false;
+        results.push({
+          testCaseId: tc.id,
+          passed: false,
+          input: tc.input,
+          expected: tc.expected,
+          actual: "Time Limit Exceeded (> 3.0s)",
+          runtime: perTestTimeoutMs,
+          error: `Time Limit Exceeded: JavaScript execution timed out after ${perTestTimeoutMs / 1000}s. Check for infinite loops.`,
+          logs: [],
+          isTimeout: true,
+        });
+        // Infinite loop killed worker -> terminate and reset
+        this.terminateWorker();
+      } else if (taskRes.type === "single_test_result") {
+        const r = taskRes.result;
+        if (!r.passed) allPassed = false;
+        totalRuntime += r.runtime || 0;
+        results.push(r);
+      } else {
+        allPassed = false;
+        results.push({
+          testCaseId: tc.id,
+          passed: false,
+          input: tc.input,
+          expected: tc.expected,
+          actual: "Execution Error",
+          runtime: 0,
+          error: taskRes.error || "JavaScript evaluation failed",
+          logs: taskRes.logs || [],
+        });
+      }
+    }
+
+    let verdict: "Accepted" | "Wrong Answer" | "Time Limit Exceeded" = "Accepted";
+    let status: "success" | "failed" | "tle" = "success";
+
+    if (hasTimeout) {
+      verdict = "Time Limit Exceeded";
+      status = "tle";
+    } else if (!allPassed) {
+      verdict = "Wrong Answer";
+      status = "failed";
+    }
+
+    return {
+      results,
+      status,
+      totalRuntime: Math.round(totalRuntime),
+      allPassed,
+      logs: results.flatMap((r) => r.logs || []),
+      judgeResponse: {
+        verdict,
+        allPassed,
+        totalRuntimeMs: Math.round(totalRuntime),
+        results: results.map((r) => ({
+          testId: r.testCaseId,
+          passed: r.passed,
+          verdict: r.passed ? "Accepted" : r.isTimeout ? "Time Limit Exceeded" : "Wrong Answer",
+          input: typeof r.input === "object" ? JSON.stringify(r.input) : String(r.input ?? ""),
+          expectedOutput: typeof r.expected === "object" ? JSON.stringify(r.expected) : String(r.expected ?? ""),
+          actualOutput: typeof r.actual === "object" ? JSON.stringify(r.actual) : String(r.actual ?? ""),
+          runtimeMs: r.runtime || 0,
+          stdout: (r.logs || []).join("\n"),
+          isHidden: false,
+          error: r.error,
+        })),
+        mode: "run",
+      },
+    };
   }
 }
 

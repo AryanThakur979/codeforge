@@ -67,13 +67,8 @@ def solve():
     nums = [int(x) for x in data[1:n+1]]
     target = int(data[n+1])
     
-    seen = {}
-    for i, num in enumerate(nums):
-        diff = target - num
-        if diff in seen:
-            print(f"{seen[diff]} {i}")
-            return
-        seen[num] = i
+    # Write your solution here
+    pass
 
 if __name__ == "__main__":
     solve()
@@ -88,13 +83,8 @@ def solve():
     nums = [int(x) for x in data[1:n+1]]
     target = int(data[n+1])
     
-    seen = {}
-    for i, num in enumerate(nums):
-        diff = target - num
-        if diff in seen:
-            print(f"{seen[diff]} {i}")
-            return
-        seen[num] = i
+    # Write your solution here
+    pass
 
 if __name__ == "__main__":
     solve()

@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  RotateCcw,
 } from "lucide-react";
 import { formatTime } from "@/lib/utils";
 
@@ -25,6 +26,7 @@ interface TestResultsPanelProps {
   sampleTestCases: Array<{ id: number; input: any[]; expected: any; isHidden?: boolean }>;
   onGoToLine?: (line: number, column?: number) => void;
   onExplainError?: (errorMessage: string) => void;
+  onRetry?: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
 }
@@ -34,6 +36,7 @@ export function TestResultsPanel({
   isRunning,
   onGoToLine,
   onExplainError,
+  onRetry,
   isCollapsed = false,
   onToggleCollapse,
 }: TestResultsPanelProps) {
@@ -361,15 +364,26 @@ export function TestResultsPanel({
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>Diagnostic Report:</span>
               </div>
-              {onExplainError && (
-                <button
-                  onClick={() => onExplainError(response.errorSummary || "Error report")}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-forge-cyan/20 text-forge-cyan text-xs font-sans hover:bg-forge-cyan/30 transition-colors"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  <span>Explain Error</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {onRetry && (
+                  <button
+                    onClick={onRetry}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300 text-xs font-sans hover:bg-rose-500/30 transition-colors border border-rose-500/30"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
+                )}
+                {onExplainError && (
+                  <button
+                    onClick={() => onExplainError(response.errorSummary || "Error report")}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-forge-cyan/20 text-forge-cyan text-xs font-sans hover:bg-forge-cyan/30 transition-colors"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Explain Error</span>
+                  </button>
+                )}
+              </div>
             </div>
             <pre className="whitespace-pre-wrap overflow-x-auto text-[11px] leading-relaxed text-rose-800 dark:text-rose-200 bg-black/20 p-2.5 rounded-lg border border-rose-500/20">
               {response.errorSummary}

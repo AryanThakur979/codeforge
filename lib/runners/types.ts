@@ -82,6 +82,8 @@ export interface TestCaseInput {
   id: number;
   input: any[];
   expected: any;
+  stdin?: string;
+  expectedOutput?: string;
   isHidden?: boolean;
   description?: string;
 }

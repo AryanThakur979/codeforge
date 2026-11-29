@@ -54,9 +54,35 @@ function findTargetPair(nums, target) {
   // Your code here
 }
 `,
-      python: `def findTargetPair(nums: list[int], target: int) -> list[int]:
-    # Your code here
+      python: `import sys
+
+def solve():
+    data = sys.stdin.read().split()
+    if not data:
+        return
+    n = int(data[0])
+    nums = [int(x) for x in data[1:n+1]]
+    target = int(data[n+1])
+    # Write your solution here
     pass
+
+if __name__ == "__main__":
+    solve()
+`,
+      python3: `import sys
+
+def solve():
+    data = sys.stdin.read().split()
+    if not data:
+        return
+    n = int(data[0])
+    nums = [int(x) for x in data[1:n+1]]
+    target = int(data[n+1])
+    # Write your solution here
+    pass
+
+if __name__ == "__main__":
+    solve()
 `,
     },
     testCases: [

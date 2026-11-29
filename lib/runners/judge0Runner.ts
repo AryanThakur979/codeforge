@@ -41,7 +41,7 @@ export class Judge0Runner implements CodeRunner {
     customInput,
     functionName,
     testCases,
-    timeoutMs = 25000,
+    timeoutMs = 20000,
   }: {
     code: string;
     slug?: string;
@@ -51,38 +51,54 @@ export class Judge0Runner implements CodeRunner {
     testCases?: TestCaseInput[];
     timeoutMs?: number;
   }): Promise<RunnerResponse> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const doFetch = async (isRetry = false): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            slug,
+            language: this.language,
+            code,
+            mode,
+            customInput,
+            functionName,
+            testCases,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        return res;
+      } catch (err: any) {
+        clearTimeout(timer);
+        if (!isRetry) {
+          // Automatic 1-time retry for transient network hiccups or aborted first attempt
+          await new Promise((r) => setTimeout(r, 600));
+          return doFetch(true);
+        }
+        throw err;
+      }
+    };
 
     try {
-      const res = await fetch("/api/run", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          slug,
-          language: this.language,
-          code,
-          mode,
-          customInput,
-          functionName,
-          testCases,
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
+      const res = await doFetch();
 
       if (!res.ok) {
         const errorText = await res.text();
-        let friendlySummary = `Server error (${res.status}): ${errorText.slice(0, 200)}`;
+        let friendlySummary = `Judge service error (${res.status}): ${errorText.slice(0, 160)}`;
+        let verdict: "Provider Unavailable / Rate Limited" | "Internal Error" = "Internal Error";
+
         if (res.status === 429) {
-          friendlySummary =
-            "Execution rate limit reached. Please wait a few moments or use in-browser Python 3 / JavaScript for unlimited instant runs.";
+          friendlySummary = "Rate limited, try again in 15 seconds.";
+          verdict = "Provider Unavailable / Rate Limited";
         } else if (res.status >= 500) {
-          friendlySummary =
-            "Cloud compiler service is temporarily unavailable. Please retry in a moment or switch to in-browser Python 3 / JavaScript.";
+          friendlySummary = "Judge unavailable, try again. Cloud compiler service is temporarily unavailable.";
+          verdict = "Provider Unavailable / Rate Limited";
         }
 
         return {
@@ -92,6 +108,14 @@ export class Judge0Runner implements CodeRunner {
           allPassed: false,
           logs: [],
           errorSummary: friendlySummary,
+          judgeResponse: {
+            verdict,
+            allPassed: false,
+            totalRuntimeMs: 0,
+            results: [],
+            mode,
+            errorSummary: friendlySummary,
+          },
         };
       }
 
@@ -113,8 +137,15 @@ export class Judge0Runner implements CodeRunner {
 
         let runnerStatus: "success" | "failed" | "error" | "tle" = "success";
         if (judgeRes.verdict === "Time Limit Exceeded") runnerStatus = "tle";
-        else if (judgeRes.verdict === "Compilation Error" || judgeRes.verdict === "Internal Error" || judgeRes.verdict === "Provider Unavailable / Rate Limited") runnerStatus = "error";
-        else if (!judgeRes.allPassed) runnerStatus = "failed";
+        else if (
+          judgeRes.verdict === "Compilation Error" ||
+          judgeRes.verdict === "Internal Error" ||
+          judgeRes.verdict === "Provider Unavailable / Rate Limited"
+        ) {
+          runnerStatus = "error";
+        } else if (!judgeRes.allPassed) {
+          runnerStatus = "failed";
+        }
 
         let errorSummary = judgeRes.errorSummary;
         if (!errorSummary && judgeRes.compilationError) {
@@ -136,18 +167,10 @@ export class Judge0Runner implements CodeRunner {
 
       return data as RunnerResponse;
     } catch (err: any) {
-      clearTimeout(timeout);
-      if (err.name === "AbortError") {
-        return {
-          results: [],
-          status: "tle",
-          totalRuntime: timeoutMs,
-          allPassed: false,
-          logs: [],
-          errorSummary:
-            "Request timed out: Cloud compiler did not respond within time limit. Check for infinite loops or use in-browser Python 3 / JavaScript.",
-        };
-      }
+      const isTimeout = err?.name === "AbortError";
+      const errorMsg = isTimeout
+        ? "Judge unavailable, try again. Cloud compiler did not respond within 20 seconds."
+        : "Judge unavailable, try again. Could not reach cloud execution server.";
 
       return {
         results: [],
@@ -155,8 +178,15 @@ export class Judge0Runner implements CodeRunner {
         totalRuntime: 0,
         allPassed: false,
         logs: [],
-        errorSummary:
-          "Could not reach execution server. Please check your internet connection or use in-browser Python 3 / JavaScript.",
+        errorSummary: errorMsg,
+        judgeResponse: {
+          verdict: "Provider Unavailable / Rate Limited",
+          allPassed: false,
+          totalRuntimeMs: 0,
+          results: [],
+          mode,
+          errorSummary: errorMsg,
+        },
       };
     }
   }

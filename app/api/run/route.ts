@@ -465,6 +465,9 @@ export async function POST(req: NextRequest) {
     let runtimeError: RuntimeErrorDetails | undefined;
     let overallVerdict: JudgeVerdict = "Accepted";
 
+    // Run visible tests first
+    testsToRun.sort((a, b) => (a.hidden === b.hidden ? 0 : a.hidden ? 1 : -1));
+
     for (const test of testsToRun) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), Math.round(wallTimeLimit * 1000));
@@ -490,15 +493,15 @@ export async function POST(req: NextRequest) {
       } catch (err: any) {
         clearTimeout(timeout);
         const isAbort = err.name === "AbortError";
-        overallVerdict = isAbort ? "Time Limit Exceeded" : "Provider Unavailable / Rate Limited";
+        overallVerdict = "Provider Unavailable / Rate Limited";
         return NextResponse.json({
           verdict: overallVerdict,
           allPassed: false,
-          totalRuntimeMs: isAbort ? 15000 : 0,
+          totalRuntimeMs: 0,
           results: [],
           errorSummary: isAbort
-            ? "Execution Timed Out: The cloud compiler did not respond within 15 seconds."
-            : "Cloud execution service is currently unreachable or network is restricted. Please switch to in-browser Python 3 or JavaScript for instant zero-latency runs.",
+            ? "Judge unavailable, try again. The cloud compiler did not respond within time limit."
+            : "Judge unavailable, try again. Cloud execution service is currently unreachable.",
           mode,
         } satisfies JudgeResponse);
       }

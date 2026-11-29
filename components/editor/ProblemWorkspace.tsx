@@ -21,6 +21,7 @@ import {
   Cpu,
   Loader2,
   Code2,
+  AlertTriangle,
 } from "lucide-react";
 import { getProblemBySlug, problems } from "@/data/problems";
 import { DifficultyBadge } from "@/components/problems/DifficultyBadge";
@@ -34,7 +35,7 @@ import { jsRunner } from "@/lib/runners/javascriptRunner";
 import { tsRunner } from "@/lib/runners/typescriptRunner";
 import { pythonRunner, PyodideStatus } from "@/lib/runners/pythonRunner";
 import { judge0Runner } from "@/lib/runners/judge0Runner";
-import { RunnerResponse } from "@/lib/runners/types";
+import { RunnerResponse, TestCaseInput } from "@/lib/runners/types";
 import { LEETCODE_LANGUAGES, SupportedLanguage } from "@/types/problem";
 import { getStarterCode } from "@/lib/codeTemplates";
 import { LanguageSelectorModal } from "@/components/editor/LanguageSelectorModal";
@@ -298,16 +299,22 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
     return () => ro.disconnect();
   }, []);
 
-  // Results limits: editor never below 240px, results between 80px and 55% of height
-  const minEditorHeight = 240;
+  // Results limits: editor never below 220px, results between 80px and 45% of height
+  const minEditorHeight = 220;
   const minResultsHeight = 80;
+  const customInputOffset = showCustomInput ? 80 : 0;
+  const scratchpadOffset = drawerState.isCollapsed ? 40 : effectiveDrawerHeight;
+  const fixedBarsOffset = 110 + customInputOffset + scratchpadOffset;
   const maxResultsHeight = Math.max(
     minResultsHeight,
-    Math.min(rightColHeight - minEditorHeight, Math.floor(rightColHeight * 0.55))
+    Math.min(
+      Math.max(minResultsHeight, rightColHeight - minEditorHeight - fixedBarsOffset),
+      Math.floor(rightColHeight * 0.45)
+    )
   );
   const effectiveResultsHeight = Math.max(
     minResultsHeight,
-    Math.min(resultsState.height || Math.round(rightColHeight * 0.32), maxResultsHeight)
+    Math.min(resultsState.height || Math.round(rightColHeight * 0.3), maxResultsHeight)
   );
 
   const updateResultsState = (partial: Partial<typeof resultsState>) => {
@@ -532,43 +539,90 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
     mode: "run" | "submit" = "run",
     customInput?: string
   ): Promise<RunnerResponse> => {
-    // If custom input is specified, run via judge
-    if (customInput !== undefined) {
-      judge0Runner.setLanguage(language);
-      return await judge0Runner.executeJudge({
-        code,
-        slug: problem.slug,
-        mode: "run",
-        customInput,
-      });
+    const isPython = language === "python3" || language === "python";
+    const isJS = language === "javascript";
+    const isTS = language === "typescript";
+
+    // 1. In-browser execution for Python, JavaScript, and TypeScript
+    // Python & JavaScript ALWAYS run in browser Web Workers. Never routed to cloud judge.
+    if (isPython || isJS || isTS) {
+      let casesToExecute: TestCaseInput[];
+
+      if (customInput !== undefined) {
+        casesToExecute = [
+          {
+            id: 1,
+            input: [customInput],
+            stdin: customInput,
+            expected: "",
+            isHidden: false,
+            description: "Custom Input",
+          },
+        ];
+      } else {
+        const ioSpec = PROBLEM_IO_SPECS[problem.slug];
+        casesToExecute = testCasesToRun.map((tc, idx) => {
+          let stdin = tc.stdin;
+          if (!stdin && ioSpec?.tests?.[idx]?.input) {
+            stdin = ioSpec.tests[idx].input;
+          }
+          if (!stdin) {
+            if (typeof tc.input === "string") {
+              stdin = tc.input;
+            } else if (Array.isArray(tc.input) && tc.input.length === 1 && typeof tc.input[0] === "string") {
+              stdin = tc.input[0];
+            } else if (Array.isArray(tc.input) && tc.input.length === 2 && Array.isArray(tc.input[0])) {
+              stdin = `${tc.input[0].length}\n${tc.input[0].join(" ")}\n${tc.input[1]}`;
+            } else if (Array.isArray(tc.input)) {
+              stdin = tc.input.map((x) => (Array.isArray(x) ? x.join(" ") : String(x))).join("\n");
+            } else {
+              stdin = String(tc.input ?? "");
+            }
+          }
+
+          let expectedOutput = tc.expectedOutput;
+          if (!expectedOutput && ioSpec?.tests?.[idx]?.expectedOutput) {
+            expectedOutput = ioSpec.tests[idx].expectedOutput;
+          }
+          if (!expectedOutput) {
+            if (Array.isArray(tc.expected)) {
+              expectedOutput = tc.expected.join(" ");
+            } else if (typeof tc.expected === "boolean") {
+              expectedOutput = tc.expected ? "true" : "false";
+            } else {
+              expectedOutput = String(tc.expected ?? "");
+            }
+          }
+
+          return {
+            id: tc.id,
+            input: tc.input,
+            expected: tc.expected,
+            stdin,
+            expectedOutput,
+            isHidden: tc.isHidden,
+            description: tc.description,
+          };
+        });
+      }
+
+      if (isPython) {
+        return await pythonRunner.run(code, problem.functionName, casesToExecute);
+      } else if (isJS) {
+        return await jsRunner.run(code, problem.functionName, casesToExecute);
+      } else {
+        return await tsRunner.run(code, problem.functionName, casesToExecute);
+      }
     }
 
-    if (mode === "submit") {
-      // Submissions execute full test suite (sample + server hidden tests) via judge
-      judge0Runner.setLanguage(language);
-      return await judge0Runner.executeJudge({
-        code,
-        slug: problem.slug,
-        mode: "submit",
-      });
-    }
-
-    // Mode is "run" (sample tests)
-    if (language === "javascript") {
-      return await jsRunner.run(code, problem.functionName, testCasesToRun);
-    } else if (language === "typescript") {
-      return await tsRunner.run(code, problem.functionName, testCasesToRun);
-    } else if (language === "python3" || language === "python") {
-      return await pythonRunner.run(code, problem.functionName, testCasesToRun);
-    } else {
-      // C++, Java, C execute via judge
-      judge0Runner.setLanguage(language);
-      return await judge0Runner.executeJudge({
-        code,
-        slug: problem.slug,
-        mode: "run",
-      });
-    }
+    // 2. Cloud judge execution for compiled & systems languages (C, C++, Java, Rust, Go, etc.)
+    judge0Runner.setLanguage(language);
+    return await judge0Runner.executeJudge({
+      code,
+      slug: problem.slug,
+      mode,
+      customInput,
+    });
   };
 
   const handleRunSampleTests = async () => {
@@ -1048,8 +1102,16 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
                     </>
                   ) : pyodideStatus === "error" ? (
                     <>
-                      <span className="w-2 h-2 rounded-full bg-forge-amber" />
-                      <span className="text-forge-amber hidden sm:inline">Python 3.12 Cloud Ready</span>
+                      <AlertTriangle className="w-3 h-3 text-rose-500" />
+                      <span className="text-rose-500 hidden sm:inline">Pyodide load failed</span>
+                      <button
+                        type="button"
+                        onClick={() => pythonRunner.retryPreload()}
+                        className="underline text-forge-cyan ml-1 hover:text-white"
+                        title="Retry loading Pyodide"
+                      >
+                        Retry
+                      </button>
                     </>
                   ) : (
                     <>
@@ -1107,7 +1169,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
           {/* Middle Area: CodeMirror 6 Editor & Desktop Scratchpad Drawer / Mobile Scratchpad View */}
           <div
             ref={middleContainerRef}
-            className="flex-1 min-h-0 flex flex-col overflow-hidden relative"
+            className="flex-1 min-h-[260px] flex flex-col overflow-hidden relative"
           >
             {/* Mobile Scratchpad View (Shown on small screens when Scratchpad tab is active) */}
             <div
@@ -1200,7 +1262,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
             <span className="text-[11px] font-mono text-slate-500 dark:text-gray-400 hidden sm:inline">
               Runtime:{" "}
               {language === "python3" || language === "python"
-                ? "Python 3.12 (Zero-Cost WASM / Cloud)"
+                ? "Python 3.12 (Zero-Cost In-Browser WASM)"
                 : language === "javascript"
                 ? "Node.js 22.8 / Sandboxed Web Worker"
                 : language === "typescript"
@@ -1252,25 +1314,35 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
             </div>
           </div>
 
-          {/* Optional Custom Input Drawer */}
+          {/* Collapsible Custom Input Drawer */}
           {showCustomInput && (
-            <div className="p-3 bg-surface/90 border-b border-surface-border space-y-1.5 font-mono text-xs shrink-0">
+            <div className="p-2.5 bg-surface/90 border-b border-surface-border space-y-1 font-mono text-xs shrink-0 max-h-28 overflow-hidden">
               <div className="flex items-center justify-between text-slate-600 dark:text-gray-400 text-[11px]">
-                <span>Custom Standard Input (stdin):</span>
-                <button
-                  type="button"
-                  onClick={() => setCustomInputText("")}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 transition-colors"
-                >
-                  Clear
-                </button>
+                <span className="font-semibold text-forge-cyan">Custom Standard Input (stdin):</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCustomInputText("")}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 transition-colors"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomInput(false)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 transition-colors"
+                    title="Close Custom Input"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
               <textarea
                 value={customInputText}
                 onChange={(e) => setCustomInputText(e.target.value)}
                 placeholder="Enter custom input tokens or lines..."
-                rows={3}
-                className="w-full p-2.5 rounded-lg bg-surface-secondary/70 border border-surface-border text-slate-900 dark:text-white focus:outline-none focus:border-forge-cyan font-mono text-xs resize-none"
+                rows={2}
+                className="w-full p-2 rounded-lg bg-surface-secondary/70 border border-surface-border text-slate-900 dark:text-white focus:outline-none focus:border-forge-cyan font-mono text-xs resize-none"
               />
             </div>
           )}
@@ -1317,6 +1389,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
                 setLeftTab("hints");
                 setMobileTab("hints");
               }}
+              onRetry={handleRunSampleTests}
               isCollapsed={resultsState.isCollapsed}
               onToggleCollapse={handleToggleResultsCollapse}
             />

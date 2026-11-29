@@ -35,6 +35,8 @@ export interface TestCase {
   id: number;
   input: any[];
   expected: any;
+  stdin?: string;
+  expectedOutput?: string;
   isHidden?: boolean;
   description?: string;
 }
