@@ -29,7 +29,7 @@ import { TestResultsPanel } from "@/components/editor/TestResultsPanel";
 import { MobileToolbar } from "@/components/editor/MobileToolbar";
 import { CelebrationOverlay } from "@/components/editor/CelebrationOverlay";
 import { AIHintPanel } from "@/components/editor/AIHintPanel";
-import { useCodeForgeStore } from "@/store/useCodeForgeStore";
+import { useCodeForgeStore, getSavedDraft } from "@/store/useCodeForgeStore";
 import { jsRunner } from "@/lib/runners/javascriptRunner";
 import { tsRunner } from "@/lib/runners/typescriptRunner";
 import { pythonRunner, PyodideStatus } from "@/lib/runners/pythonRunner";
@@ -84,7 +84,22 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
     return "python3";
   });
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
-  const [code, setCode] = useState<string>("");
+
+  // Initialize code with saved draft (even if empty string "") or starter template
+  const [code, setCode] = useState<string>(() => {
+    if (typeof window !== "undefined" && problem) {
+      const initialDraft = getSavedDraft(problem.slug, language);
+      if (typeof initialDraft === "string") {
+        return initialDraft;
+      }
+      return getStarterCode(problem, language);
+    }
+    return problem ? getStarterCode(problem, language) : "";
+  });
+
+  // Track currently loaded problem slug + language to prevent overwriting code on re-renders
+  const loadedProblemLangRef = useRef<string>(problem ? `${problem.slug}_${language}` : "");
+  const hasHydratedSyncRef = useRef<boolean>(false);
   const [mobileTab, setMobileTab] = useState<
     "description" | "hints" | "editor" | "results" | "scratchpad"
   >("description");
@@ -391,9 +406,8 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
       return;
     }
 
-    if (code) {
-      saveCodeDraft(problem.slug, language, code);
-    }
+    // Save current language draft before switching (even if empty string "")
+    saveCodeDraft(problem.slug, language, code);
 
     setLanguage(newLang);
     try {
@@ -401,8 +415,10 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
       localStorage.setItem("codeforge_last_language", newLang);
     } catch {}
 
-    const savedDraft = userCodeDrafts[problem.slug]?.[newLang];
-    if (savedDraft) {
+    const newKey = `${problem.slug}_${newLang}`;
+    loadedProblemLangRef.current = newKey;
+    const savedDraft = getSavedDraft(problem.slug, newLang, userCodeDrafts);
+    if (typeof savedDraft === "string") {
       setCode(savedDraft);
     } else {
       setCode(getStarterCode(problem, newLang));
@@ -425,17 +441,29 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
     }
   }, [language]);
 
-  // Load code drafts or starter code
+  // Load code drafts or starter code on problem/language change or initial hydration sync
   useEffect(() => {
     if (!problem) return;
-    const savedDraft = userCodeDrafts[problem.slug]?.[language];
-    if (savedDraft) {
-      setCode(savedDraft);
-    } else {
-      setCode(getStarterCode(problem, language));
+    const key = `${problem.slug}_${language}`;
+    const isKeyChange = loadedProblemLangRef.current !== key;
+    const isInitialHydrationSync = !hasHydratedSyncRef.current && isHydrated;
+
+    if (isKeyChange || isInitialHydrationSync) {
+      loadedProblemLangRef.current = key;
+      if (isInitialHydrationSync) {
+        hasHydratedSyncRef.current = true;
+      }
+      const savedDraft = getSavedDraft(problem.slug, language, userCodeDrafts);
+      if (typeof savedDraft === "string") {
+        setCode(savedDraft);
+      } else {
+        setCode(getStarterCode(problem, language));
+      }
+      if (isKeyChange) {
+        setResults(null);
+      }
     }
-    setResults(null);
-  }, [problem, language, userCodeDrafts]);
+  }, [problem, language, isHydrated, userCodeDrafts]);
 
   const nextSlug = useMemo(() => {
     if (!problem) return undefined;
@@ -488,12 +516,15 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   };
 
   const handleResetCode = () => {
-    if (window.confirm("Reset your solution to the original starter template?")) {
-      const initialCode = getStarterCode(problem, language);
-      setCode(initialCode);
-      saveCodeDraft(problem.slug, language, initialCode);
-      setResults(null);
+    if (code.trim().length > 0) {
+      if (!window.confirm("Reset your solution to the original starter template?")) {
+        return;
+      }
     }
+    const initialCode = getStarterCode(problem, language);
+    setCode(initialCode);
+    saveCodeDraft(problem.slug, language, initialCode);
+    setResults(null);
   };
 
   const runWithLanguage = async (
@@ -541,6 +572,22 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   };
 
   const handleRunSampleTests = async () => {
+    if (!code.trim()) {
+      setMobileTab("results");
+      updateResultsState({ isCollapsed: false });
+      setIsShakingResults(true);
+      setTimeout(() => setIsShakingResults(false), 450);
+      setResults({
+        results: [],
+        status: "error",
+        totalRuntime: 0,
+        allPassed: false,
+        logs: [],
+        errorSummary: "Your code is empty. Write your solution first.",
+      });
+      return;
+    }
+
     setIsRunning(true);
     setMobileTab("results");
     updateResultsState({ isCollapsed: false });
@@ -575,6 +622,22 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   };
 
   const handleSubmit = async () => {
+    if (!code.trim()) {
+      setMobileTab("results");
+      updateResultsState({ isCollapsed: false });
+      setIsShakingResults(true);
+      setTimeout(() => setIsShakingResults(false), 450);
+      setResults({
+        results: [],
+        status: "error",
+        totalRuntime: 0,
+        allPassed: false,
+        logs: [],
+        errorSummary: "Your code is empty. Write your solution first.",
+      });
+      return;
+    }
+
     setIsRunning(true);
     setMobileTab("results");
     updateResultsState({ isCollapsed: false });

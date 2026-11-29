@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from "react";
+import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from "react";
 import CodeMirror, { ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import { EditorView } from "@codemirror/view";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { useCodeForgeStore } from "@/store/useCodeForgeStore";
 import { SupportedLanguage } from "@/types/problem";
@@ -110,13 +111,31 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       };
     }, [language]);
 
+    // Set contentAttributes to disable autocorrect/capitalization/spellcheck/suggestions that break Backspace/Delete/Cut
+    const contentAttributesExtension = useMemo(
+      () =>
+        EditorView.contentAttributes.of({
+          autocorrect: "off",
+          autocapitalize: "off",
+          spellcheck: "false",
+          autocomplete: "off",
+          autocorrectionType: "none",
+        }),
+      []
+    );
+
+    const mergedExtensions = useMemo(
+      () => [...langExtension, contentAttributesExtension],
+      [langExtension, contentAttributesExtension]
+    );
+
     return (
       <div className={`relative overflow-hidden font-mono text-sm h-full w-full flex-1 flex flex-col min-h-0 ${className}`}>
         <CodeMirror
           ref={cmRef}
           value={value}
           height={height || "100%"}
-          extensions={langExtension}
+          extensions={mergedExtensions}
           theme={theme === "dark" ? oneDark : "light"}
           onChange={onChange}
           basicSetup={{

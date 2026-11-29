@@ -9,6 +9,7 @@
     "lint": "next lint",
     "eval:hints": "node scripts/eval-hints.js",
     "test:runners": "node scripts/test-runners.js",
+    "test:editor": "node scripts/test-editor-drafts.js",
     "verify:languages": "node scripts/verify-languages.js"
   },
   "dependencies": {

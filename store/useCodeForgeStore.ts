@@ -58,7 +58,48 @@ interface CodeForgeState {
   resetAllData: () => void;
 }
 
-const STORAGE_KEY = "codeforge_user_data_v1";
+export const STORAGE_KEY = "codeforge_user_data_v1";
+
+/**
+ * Returns the saved code draft for a problem and language.
+ * Returns empty string ("") if the user explicitly cleared the editor.
+ * Returns null ONLY when no draft exists (meaning starter template should be loaded).
+ */
+export function getSavedDraft(
+  slug: string,
+  language: string,
+  storeDrafts?: Record<string, Record<string, string>>
+): string | null {
+  // 1. Check in-memory Zustand store drafts first
+  if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
+    return storeDrafts[slug][language];
+  }
+
+  // 2. Check localStorage in browser
+  if (typeof window !== "undefined") {
+    try {
+      // Direct per-problem, per-language draft key
+      const direct = localStorage.getItem(`codeforge_draft_${slug}_${language}`);
+      if (typeof direct === "string") {
+        return direct;
+      }
+
+      // Main storage bundle
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed?.userCodeDrafts?.[slug] &&
+          typeof parsed.userCodeDrafts[slug][language] === "string"
+        ) {
+          return parsed.userCodeDrafts[slug][language];
+        }
+      }
+    } catch {}
+  }
+
+  return null;
+}
 
 export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
   theme: "dark",
@@ -67,7 +108,29 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
   userCodeDrafts: {},
   isHydrated: false,
 
-  setHydrated: () => set({ isHydrated: true }),
+  setHydrated: () => {
+    if (get().isHydrated) return;
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            set({
+              solvedProblems: parsed.solvedProblems || {},
+              submissions: parsed.submissions || [],
+              userCodeDrafts: parsed.userCodeDrafts || {},
+              isHydrated: true,
+            });
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("Failed hydrating store from localStorage:", e);
+      }
+    }
+    set({ isHydrated: true });
+  },
 
   toggleTheme: () => {
     const nextTheme = get().theme === "dark" ? "light" : "dark";
@@ -190,6 +253,8 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           userCodeDrafts: drafts,
         })
       );
+      // Also persist direct per-problem, per-language key for instant recovery
+      localStorage.setItem(`codeforge_draft_${slug}_${language}`, code);
     } catch {}
   },
 
