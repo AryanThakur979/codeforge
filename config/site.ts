@@ -39,6 +39,7 @@ export const siteConfig = {
   },
   navItems: [
     { label: "Problems", href: "/problems" },
+    { label: "Test Lab", href: "/tests" },
     { label: "Roadmap", href: "/roadmap" },
     { label: "Dashboard", href: "/dashboard" },
     { label: "About", href: "/about" },

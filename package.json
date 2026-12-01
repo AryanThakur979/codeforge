@@ -11,6 +11,7 @@
     "test:runners": "node scripts/test-runners.js",
     "test:editor": "node scripts/test-editor-drafts.js",
     "test:submit": "node scripts/test-python-submit-fix.js",
+    "test:lab": "node scripts/test-test-lab.js",
     "verify:languages": "node scripts/verify-languages.js"
   },
   "dependencies": {

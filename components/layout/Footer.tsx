@@ -101,6 +101,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/tests" className="hover:text-forge-cyan transition-colors">
+                  Test Lab
+                </Link>
+              </li>
+              <li>
                 <Link href="/roadmap" className="hover:text-forge-cyan transition-colors">
                   Curated Roadmap
                 </Link>

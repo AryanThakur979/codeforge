@@ -50,11 +50,23 @@ import {
   DrawerState,
 } from "@/components/editor/scratchpad/types";
 
-interface ProblemWorkspaceProps {
-  slug: string;
+export interface MockTestWorkspaceConfig {
+  initialLanguage?: SupportedLanguage;
+  onAttemptUpdate?: (info: {
+    slug: string;
+    verdict: "Accepted" | "Wrong Answer" | "Time Limit Exceeded" | "Error";
+    passedCount: number;
+    totalCount: number;
+    runtimeMs: number;
+  }) => void;
 }
 
-export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
+interface ProblemWorkspaceProps {
+  slug: string;
+  mockTestConfig?: MockTestWorkspaceConfig;
+}
+
+export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps) {
   const problem = useMemo(() => getProblemBySlug(slug), [slug]);
 
   // Global store
@@ -70,6 +82,9 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
 
   // Local component states
   const [language, setLanguage] = useState<SupportedLanguage>(() => {
+    if (mockTestConfig?.initialLanguage && LANGUAGES_MAP[mockTestConfig.initialLanguage]?.enabled) {
+      return mockTestConfig.initialLanguage;
+    }
     if (typeof window !== "undefined") {
       try {
         const savedPerProblem = localStorage.getItem(`codeforge_lang_${slug}`);
@@ -709,10 +724,30 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
         code
       );
 
+      if (mockTestConfig?.onAttemptUpdate) {
+        const passedCount = res.results?.filter((r) => r.passed).length ?? 0;
+        const totalCount = res.results?.length ?? problem.testCases.length;
+        mockTestConfig.onAttemptUpdate({
+          slug: problem.slug,
+          verdict: res.allPassed
+            ? "Accepted"
+            : res.status === "tle"
+            ? "Time Limit Exceeded"
+            : res.status === "error"
+            ? "Error"
+            : "Wrong Answer",
+          passedCount,
+          totalCount,
+          runtimeMs: res.totalRuntime,
+        });
+      }
+
       if (res.allPassed) {
         markProblemSolved(problem.slug, problem.title, language, res.totalRuntime, code);
         setLastPassedRuntime(res.totalRuntime);
-        setCelebrationOpen(true);
+        if (!mockTestConfig) {
+          setCelebrationOpen(true);
+        }
       } else {
         setIsShakingResults(true);
         setTimeout(() => setIsShakingResults(false), 450);
@@ -720,6 +755,15 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
     } catch (e: any) {
       setIsShakingResults(true);
       setTimeout(() => setIsShakingResults(false), 450);
+      if (mockTestConfig?.onAttemptUpdate) {
+        mockTestConfig.onAttemptUpdate({
+          slug: problem.slug,
+          verdict: "Error",
+          passedCount: 0,
+          totalCount: problem.testCases.length,
+          runtimeMs: 0,
+        });
+      }
       setResults({
         results: [],
         status: "error",
@@ -759,20 +803,28 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
   return (
     <div
       className={`flex flex-col w-full ${
-        isFullscreen ? "fixed inset-0 z-50 bg-background" : "min-h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)]"
+        isFullscreen
+          ? "fixed inset-0 z-50 bg-background"
+          : mockTestConfig
+          ? "h-full min-h-[600px]"
+          : "min-h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)]"
       }`}
     >
       {/* Top Breadcrumb & Navigation Bar */}
       <div className="border-b border-surface-border bg-surface/80 backdrop-blur-md px-4 py-2.5 flex items-center justify-between text-xs font-mono">
         <div className="flex items-center gap-3">
-          <Link
-            href="/problems"
-            className="flex items-center gap-1 text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Problems</span>
-          </Link>
-          <span className="text-slate-400 dark:text-gray-600">|</span>
+          {!mockTestConfig && (
+            <>
+              <Link
+                href="/problems"
+                className="flex items-center gap-1 text-slate-600 hover:text-slate-950 dark:text-gray-400 dark:hover:text-white transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Problems</span>
+              </Link>
+              <span className="text-slate-400 dark:text-gray-600">|</span>
+            </>
+          )}
           <span className="text-slate-600 dark:text-gray-400 font-semibold">#{problem.id}</span>
           <span className="text-slate-900 dark:text-white font-medium truncate max-w-[200px] sm:max-w-none">
             {problem.title}
@@ -800,7 +852,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
             <span className="sm:hidden">Hint</span>
           </button>
 
-          {prevSlug && (
+          {!mockTestConfig && prevSlug && (
             <Link
               href={`/problems/${prevSlug}`}
               title="Previous Problem"
@@ -809,7 +861,7 @@ export function ProblemWorkspace({ slug }: ProblemWorkspaceProps) {
               <ChevronLeft className="w-4 h-4" />
             </Link>
           )}
-          {nextSlug && (
+          {!mockTestConfig && nextSlug && (
             <Link
               href={`/problems/${nextSlug}`}
               title="Next Problem"

@@ -3,6 +3,7 @@
 import { create } from "zustand";
 
 import { SupportedLanguage } from "@/types/problem";
+import { TestHistoryRecord } from "@/types/testLab";
 
 export interface SubmissionRecord {
   id: string;
@@ -49,6 +50,9 @@ interface CodeForgeState {
 
   userCodeDrafts: Record<string, Record<string, string>>; // [slug][language] -> code
   saveCodeDraft: (slug: string, language: string, code: string) => void;
+
+  testHistory: TestHistoryRecord[];
+  addTestHistory: (record: TestHistoryRecord) => void;
 
   isHydrated: boolean;
   setHydrated: () => void;
@@ -106,6 +110,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
   solvedProblems: {},
   submissions: [],
   userCodeDrafts: {},
+  testHistory: [],
   isHydrated: false,
 
   setHydrated: () => {
@@ -120,6 +125,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
               solvedProblems: parsed.solvedProblems || {},
               submissions: parsed.submissions || [],
               userCodeDrafts: parsed.userCodeDrafts || {},
+              testHistory: Array.isArray(parsed.testHistory) ? parsed.testHistory : [],
               isHydrated: true,
             });
             return;
@@ -203,6 +209,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           solvedProblems: updatedSolved,
           submissions: updatedSubmissions,
           userCodeDrafts: get().userCodeDrafts,
+          testHistory: get().testHistory,
         })
       );
     } catch (e) {
@@ -233,6 +240,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           solvedProblems: get().solvedProblems,
           submissions: updatedSubmissions,
           userCodeDrafts: get().userCodeDrafts,
+          testHistory: get().testHistory,
         })
       );
     } catch {}
@@ -251,10 +259,28 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           solvedProblems: get().solvedProblems,
           submissions: get().submissions,
           userCodeDrafts: drafts,
+          testHistory: get().testHistory,
         })
       );
       // Also persist direct per-problem, per-language key for instant recovery
       localStorage.setItem(`codeforge_draft_${slug}_${language}`, code);
+    } catch {}
+  },
+
+  addTestHistory: (record) => {
+    const existing = get().testHistory.filter((item) => item.id !== record.id);
+    const updatedHistory = [record, ...existing].slice(0, 50);
+    set({ testHistory: updatedHistory });
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          solvedProblems: get().solvedProblems,
+          submissions: get().submissions,
+          userCodeDrafts: get().userCodeDrafts,
+          testHistory: updatedHistory,
+        })
+      );
     } catch {}
   },
 
@@ -265,6 +291,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
       solvedProblems: get().solvedProblems,
       submissions: get().submissions,
       userCodeDrafts: get().userCodeDrafts,
+      testHistory: get().testHistory,
     };
     return JSON.stringify(data, null, 2);
   },
@@ -277,8 +304,11 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           solvedProblems: parsed.solvedProblems || {},
           submissions: parsed.submissions || [],
           userCodeDrafts: parsed.userCodeDrafts || {},
+          testHistory: Array.isArray(parsed.testHistory) ? parsed.testHistory : [],
         });
-        localStorage.setItem(STORAGE_KEY, jsonData);
+        try {
+          localStorage.setItem(STORAGE_KEY, jsonData);
+        } catch {}
         return true;
       }
       return false;
@@ -292,6 +322,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
       solvedProblems: {},
       submissions: [],
       userCodeDrafts: {},
+      testHistory: [],
     });
     try {
       localStorage.removeItem(STORAGE_KEY);
