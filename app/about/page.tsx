@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { SUPPORTED_LANGUAGES_COUNT } from "@/lib/runners/languages.config";
 import { ShareButton } from "@/components/ui/ShareButton";
+import { CreatorAvatar } from "@/components/ui/CreatorAvatar";
 
 export const metadata: Metadata = {
   title: `About ${siteConfig.name} — Manifesto & Creator`,
@@ -50,14 +51,6 @@ export const metadata: Metadata = {
 export default function AboutPage() {
   const owner = siteConfig.owner;
   const ownerDisplayName = getOwnerDisplayName();
-
-  // Compute initials for avatar fallback
-  const initials = ownerDisplayName
-    .split(" ")
-    .filter(Boolean)
-    .map((n) => n[0]?.toUpperCase())
-    .slice(0, 2)
-    .join("") || "CF";
 
   // Filter valid social links in order: GitHub, LinkedIn, Instagram, Email
   const socialLinks = [
@@ -239,29 +232,25 @@ export default function AboutPage() {
       {/* Meet the Creator Section */}
       <div
         id="creator"
-        className="rounded-3xl border border-forge-cyan/30 bg-gradient-to-br from-surface via-surface-secondary/50 to-surface p-6 sm:p-8 backdrop-blur-xl shadow-glow-card space-y-6"
+        className="rounded-3xl border border-forge-cyan/30 bg-gradient-to-br from-surface via-surface-secondary/50 to-surface p-5 sm:p-8 backdrop-blur-xl shadow-glow-card space-y-6 overflow-hidden"
       >
         <div className="flex items-center gap-2">
           <Terminal className="w-5 h-5 text-forge-cyan" />
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">Meet the Creator</h2>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
-          {/* Avatar or Initials */}
-          {owner.avatarUrl ? (
-            <img
-              src={owner.avatarUrl}
-              alt={ownerDisplayName}
-              className="w-20 h-20 rounded-2xl object-cover border-2 border-forge-cyan/40 shadow-neon-cyan shrink-0"
+        <div className="flex flex-col sm:flex-row items-center sm:items-center gap-6">
+          {/* Reusable Animated Creator Avatar */}
+          <div className="p-2 shrink-0 flex items-center justify-center">
+            <CreatorAvatar
+              name={ownerDisplayName}
+              avatarUrl={owner.avatarUrl}
+              size="lg"
             />
-          ) : (
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-forge-purple/20 via-surface to-forge-cyan/20 border-2 border-forge-cyan/40 flex items-center justify-center text-2xl font-black font-mono text-forge-cyan shadow-neon-cyan shrink-0">
-              {initials}
-            </div>
-          )}
+          </div>
 
           {/* Details */}
-          <div className="space-y-2 flex-1 min-w-0">
+          <div className="space-y-2 flex-1 min-w-0 text-center sm:text-left">
             <div>
               <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                 {ownerDisplayName}
@@ -280,7 +269,7 @@ export default function AboutPage() {
             </p>
 
             {/* Social Buttons & Feedback */}
-            <div className="pt-2 flex flex-wrap items-center gap-2.5">
+            <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               {socialLinks.map((s) => {
                 const Icon = s.icon;
                 return (

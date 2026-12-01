@@ -26,7 +26,7 @@ export const siteConfig = {
     xUrl: "", // optional (e.g. "https://x.com/YOUR_HANDLE")
     instagramUrl: "https://www.instagram.com/aryanbhadoriya42/?hl=en",
     websiteUrl: "", // optional personal portfolio URL
-    avatarUrl: "", // optional image URL or relative path (e.g. "/avatar.jpg"), leave empty for styled initials
+    avatarUrl: "", // optional public photo URL or relative path (e.g. "/avatar.jpg") — public image, keep small (under ~200 KB); leave empty for animated initials
   },
 
   author: {
