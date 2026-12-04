@@ -4,6 +4,7 @@ import { siteConfig, isValidOwnerLink, getOwnerDisplayName } from "@/config/site
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { EffectsProvider } from "@/components/effects/EffectsProvider";
+import { ProgressSyncProvider } from "@/components/auth/ProgressSyncProvider";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -145,9 +146,11 @@ export default function RootLayout({
       </head>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground font-sans">
         <EffectsProvider>
-          <Navbar />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <ProgressSyncProvider>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </ProgressSyncProvider>
         </EffectsProvider>
       </body>
     </html>

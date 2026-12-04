@@ -270,11 +270,52 @@ Your production platform will be live globally in under 60 seconds with SSL, edg
 
 ---
 
+## 🔒 Optional Accounts, Neon Postgres & Cross-Device Progress Sync
+
+CodeForge runs completely in **Guest Mode** with zero environment variables (`localStorage`). If you want optional GitHub/Google sign-in and cross-device progress sync:
+
+### 1. Create a Free Neon Postgres Database
+1. Sign up at [neon.tech](https://neon.tech) and create a new PostgreSQL project.
+2. Copy the pooled/standard connection string (`DATABASE_URL`).
+3. **No manual SQL required** — CodeForge automatically creates the `users` and `user_progress` tables on first database request (`CREATE TABLE IF NOT EXISTS`).
+
+### 2. Create a GitHub OAuth App
+1. Go to GitHub **Settings** &rarr; **Developer settings** &rarr; **OAuth Apps** &rarr; **New OAuth App**.
+2. Set **Homepage URL** to your site URL (e.g. `https://your-app.vercel.app` or `http://localhost:3000` for local dev).
+3. Set **Authorization callback URL** to:
+   - Production: `https://your-app.vercel.app/api/auth/callback/github`
+   - Local development: `http://localhost:3000/api/auth/callback/github`
+4. Copy the Client ID (`AUTH_GITHUB_ID`) and generate a Client Secret (`AUTH_GITHUB_SECRET`).
+
+### 3. Add Google OAuth (Optional, Can Add Anytime)
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), configure an OAuth Consent Screen and create an **OAuth Client ID** (Web application).
+2. Add **Authorized redirect URI**:
+   - Production: `https://your-app.vercel.app/api/auth/callback/google`
+   - Local development: `http://localhost:3000/api/auth/callback/google`
+3. Copy Client ID (`AUTH_GOOGLE_ID`) and Client Secret (`AUTH_GOOGLE_SECRET`).
+
+### 4. Generate `AUTH_SECRET` & Set Vercel Environment Variables
+Generate a random secret locally:
+```bash
+npx auth secret
+# or: openssl rand -base64 32
+```
+
+Add these variables in **Vercel Dashboard &rarr; Project Settings &rarr; Environment Variables** and redeploy:
+- `DATABASE_URL` — Neon Postgres connection string
+- `AUTH_SECRET` — random 32+ byte signing secret
+- `AUTH_GITHUB_ID` & `AUTH_GITHUB_SECRET` — enables "Continue with GitHub"
+- `AUTH_GOOGLE_ID` & `AUTH_GOOGLE_SECRET` — (optional) enables "Continue with Google"
+
+> **Privacy Note**: Only solved problem states, attempt counts, activity days, test history, hint counts, and theme/language settings are synced to Postgres. Source code drafts and scratchpad notes/drawings always stay locally in your browser.
+
+---
+
 ## 🔒 Privacy & Local Data Storage
 
-- **Local-First Privacy**: CodeForge does not store your code or personal metrics on external databases; your progress and drafts live in your browser's local storage.
-- **Portability**: Back up your progress anytime via **Dashboard &rarr; Export JSON**.
-- **Cross-device Transfer**: Import your JSON backup on any device to continue your streak.
+- **Local-First Architecture**: CodeForge always reads and writes locally first in `localStorage`, and syncs progress metadata in the background when signed in.
+- **Portability**: Back up your progress anytime via **Dashboard &rarr; Export JSON** or **Account &rarr; Download my data**.
+- **Account Deletion**: Signed-in users can permanently delete their database account and synced progress anytime from `/account`.
 
 ---
 

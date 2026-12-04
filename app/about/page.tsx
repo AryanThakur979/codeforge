@@ -166,8 +166,8 @@ export default function AboutPage() {
             <ShieldCheck className="w-6 h-6 text-forge-green" />
             <h4 className="text-sm font-bold text-slate-900 dark:text-white">Local-First Privacy</h4>
             <p className="text-xs text-slate-600 dark:text-gray-400 leading-relaxed">
-              Your submissions, draft codes, and progress heatmaps are persisted locally in your
-              browser&apos;s encrypted storage. No mandatory account creation or tracking.
+              Your submissions, draft codes, and progress heatmaps stay locally in your
+              browser storage. No mandatory account creation — optional sign-in syncs only your progress, never your code.
             </p>
           </div>
 

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { problems } from "@/data/problems";
 import { useCodeForgeStore } from "@/store/useCodeForgeStore";
+import { useAuthSync, SyncStatusChip } from "@/components/auth/ProgressSyncProvider";
 import { CircularProgressRing } from "@/components/dashboard/CircularProgressRing";
 import { ActivityHeatmap } from "@/components/dashboard/ActivityHeatmap";
 import { SubmissionsTable } from "@/components/dashboard/SubmissionsTable";
@@ -25,6 +26,7 @@ export default function DashboardPage() {
   const {
     solvedProblems,
     submissions,
+    activityDays,
     testHistory,
     exportData,
     importData,
@@ -32,6 +34,7 @@ export default function DashboardPage() {
     isHydrated,
     setHydrated,
   } = useCodeForgeStore();
+  const { authEnabled, user } = useAuthSync();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -77,13 +80,16 @@ export default function DashboardPage() {
     };
   }, [solvedProblems]);
 
-  // Compute active consecutive day streak
+  // Compute active consecutive day streak across submissions & synced activityDays
   const streak = useMemo(() => {
-    if (submissions.length === 0) return 0;
     const days = new Set<string>();
     submissions.forEach((s) => {
       if (s.timestamp) days.add(s.timestamp.slice(0, 10));
     });
+    Object.entries(activityDays || {}).forEach(([day, count]) => {
+      if (count > 0) days.add(day);
+    });
+    if (days.size === 0) return 0;
 
     const sortedDays = Array.from(days).sort().reverse();
     if (sortedDays.length === 0) return 0;
@@ -108,7 +114,7 @@ export default function DashboardPage() {
     }
 
     return currentStreak;
-  }, [submissions]);
+  }, [submissions, activityDays]);
 
   // Handle Export JSON
   const handleExport = () => {
@@ -156,14 +162,23 @@ export default function DashboardPage() {
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-forge-purple/10 border border-forge-purple/30 text-forge-purple text-xs font-mono uppercase tracking-wider">
-              Local Browser Profile • No Login Required
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-forge-purple/10 border border-forge-purple/30 text-forge-purple text-xs font-mono uppercase tracking-wider">
+                {user
+                  ? `Synced Account (${user.provider})`
+                  : "Local Browser Profile • No Login Required"}
+              </div>
+              <SyncStatusChip />
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Progress &amp; Performance
             </h1>
             <p className="text-sm text-slate-600 dark:text-gray-400 max-w-xl">
-              All your coding submissions, streaks, and solved challenges are securely stored directly in your browser.
+              {user
+                ? "Your solved problems, streaks, test history, and preferences sync automatically across devices. Code drafts remain local."
+                : authEnabled
+                ? "Your progress is stored locally in your browser. Optionally sign in anytime to sync progress across devices."
+                : "All your coding submissions, streaks, and solved challenges are stored directly in your browser."}
             </p>
           </div>
 
@@ -231,7 +246,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Activity Heatmap Calendar */}
-      <ActivityHeatmap submissions={submissions} />
+      <ActivityHeatmap submissions={submissions} activityDays={activityDays} />
 
       {/* Test Lab Performance Summary */}
       <div className="rounded-2xl border border-surface-border bg-surface/40 p-6 backdrop-blur-md space-y-4">

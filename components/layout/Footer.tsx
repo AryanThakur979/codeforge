@@ -125,6 +125,16 @@ export function Footer() {
                   Meet the Creator
                 </Link>
               </li>
+              <li>
+                <Link href="/privacy" className="hover:text-forge-cyan transition-colors">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-forge-cyan transition-colors">
+                  Terms of Service
+                </Link>
+              </li>
             </ul>
           </div>
 

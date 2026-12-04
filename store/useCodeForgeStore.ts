@@ -1,9 +1,18 @@
 "use client";
 
 import { create } from "zustand";
-
 import { SupportedLanguage } from "@/types/problem";
 import { TestHistoryRecord } from "@/types/testLab";
+import {
+  GUEST_STORAGE_KEY,
+  LocalFullProgress,
+  localProgressStore,
+} from "@/lib/progress/store";
+import {
+  SyncedProgressDocument,
+  SyncedSettings,
+  toSyncedProgressPayload,
+} from "@/lib/progress/schema";
 
 export interface SubmissionRecord {
   id: string;
@@ -19,18 +28,47 @@ export interface SubmissionRecord {
 export interface SolvedProblemRecord {
   slug: string;
   solvedAt: string;
+  firstSolvedAt?: string;
   language: string;
   runtime: number;
+  attempts?: number;
 }
 
+export type SyncStatusState = "idle" | "syncing" | "saved" | "offline";
+
 interface CodeForgeState {
+  activeUserId: string | null;
   theme: "dark" | "light";
   toggleTheme: () => void;
   setTheme: (theme: "dark" | "light") => void;
 
   solvedProblems: Record<string, SolvedProblemRecord>;
+  attemptsBySlug: Record<string, number>;
+  activityDays: Record<string, number>;
   submissions: SubmissionRecord[];
-  
+  userCodeDrafts: Record<string, Record<string, string>>; // local only, never synced
+  testHistory: TestHistoryRecord[];
+  hintUsage: Record<string, number>;
+  settings: Partial<SyncedSettings>;
+
+  syncStatus: SyncStatusState;
+  lastSyncedAt: string | null;
+  remoteVersion: number;
+  mutationVersion: number;
+
+  setSyncMeta: (meta: {
+    syncStatus?: SyncStatusState;
+    lastSyncedAt?: string | null;
+    remoteVersion?: number;
+  }) => void;
+
+  switchUserStore: (userId: string | null) => void;
+  applyMergedProgress: (
+    merged: SyncedProgressDocument,
+    remoteVersion: number,
+    syncedAt?: string | null
+  ) => void;
+
   markProblemSolved: (
     slug: string,
     problemTitle: string,
@@ -38,7 +76,7 @@ interface CodeForgeState {
     runtime: number,
     code: string
   ) => void;
-  
+
   recordSubmission: (
     problemSlug: string,
     problemTitle: string,
@@ -48,11 +86,10 @@ interface CodeForgeState {
     code: string
   ) => void;
 
-  userCodeDrafts: Record<string, Record<string, string>>; // [slug][language] -> code
   saveCodeDraft: (slug: string, language: string, code: string) => void;
-
-  testHistory: TestHistoryRecord[];
   addTestHistory: (record: TestHistoryRecord) => void;
+  recordHintUsage: (slug: string, count: number) => void;
+  updatePreferredLanguage: (language: string) => void;
 
   isHydrated: boolean;
   setHydrated: () => void;
@@ -60,9 +97,45 @@ interface CodeForgeState {
   exportData: () => string;
   importData: (jsonData: string) => boolean;
   resetAllData: () => void;
+  clearBrowserProgress: (userId?: string | null) => void;
 }
 
-export const STORAGE_KEY = "codeforge_user_data_v1";
+export const STORAGE_KEY = GUEST_STORAGE_KEY;
+
+function collectLocalHintUsage(existing: Record<string, number>): Record<string, number> {
+  const result = { ...(existing || {}) };
+  if (typeof window === "undefined") return result;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith("codeforge_ai_hints_v2_")) {
+        const slug = k.replace("codeforge_ai_hints_v2_", "");
+        const parsed = JSON.parse(localStorage.getItem(k) || "[]");
+        if (Array.isArray(parsed) && parsed.length > (result[slug] || 0)) {
+          result[slug] = parsed.length;
+        }
+      }
+    }
+  } catch {}
+  return result;
+}
+
+function persistState(state: CodeForgeState) {
+  const doc: LocalFullProgress = {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    solvedProblems: state.solvedProblems,
+    attemptsBySlug: state.attemptsBySlug,
+    activityDays: state.activityDays,
+    submissions: state.submissions,
+    userCodeDrafts: state.userCodeDrafts,
+    testHistory: state.testHistory,
+    hintUsage: state.hintUsage,
+    settings: state.settings,
+  };
+  localProgressStore.save(doc, state.activeUserId);
+}
 
 /**
  * Returns the saved code draft for a problem and language.
@@ -74,22 +147,18 @@ export function getSavedDraft(
   language: string,
   storeDrafts?: Record<string, Record<string, string>>
 ): string | null {
-  // 1. Check in-memory Zustand store drafts first
   if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
     return storeDrafts[slug][language];
   }
 
-  // 2. Check localStorage in browser
   if (typeof window !== "undefined") {
     try {
-      // Direct per-problem, per-language draft key
       const direct = localStorage.getItem(`codeforge_draft_${slug}_${language}`);
       if (typeof direct === "string") {
         return direct;
       }
 
-      // Main storage bundle
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(GUEST_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (
@@ -106,31 +175,59 @@ export function getSavedDraft(
 }
 
 export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
+  activeUserId: null,
   theme: "dark",
   solvedProblems: {},
+  attemptsBySlug: {},
+  activityDays: {},
   submissions: [],
   userCodeDrafts: {},
   testHistory: [],
+  hintUsage: {},
+  settings: { updatedAt: new Date(0).toISOString() },
+
+  syncStatus: "idle",
+  lastSyncedAt: null,
+  remoteVersion: 0,
+  mutationVersion: 0,
+
   isHydrated: false,
+
+  setSyncMeta: (meta) =>
+    set((prev) => ({
+      syncStatus: meta.syncStatus !== undefined ? meta.syncStatus : prev.syncStatus,
+      lastSyncedAt: meta.lastSyncedAt !== undefined ? meta.lastSyncedAt : prev.lastSyncedAt,
+      remoteVersion: meta.remoteVersion !== undefined ? meta.remoteVersion : prev.remoteVersion,
+    })),
 
   setHydrated: () => {
     if (get().isHydrated) return;
     if (typeof window !== "undefined") {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === "object") {
-            set({
-              solvedProblems: parsed.solvedProblems || {},
-              submissions: parsed.submissions || [],
-              userCodeDrafts: parsed.userCodeDrafts || {},
-              testHistory: Array.isArray(parsed.testHistory) ? parsed.testHistory : [],
-              isHydrated: true,
-            });
-            return;
-          }
-        }
+        const activeUid = get().activeUserId;
+        const loaded = localProgressStore.load(activeUid);
+        const themeStored = localStorage.getItem("codeforge_theme");
+        const detectedTheme: "dark" | "light" = themeStored === "light" ? "light" : "dark";
+        const hintUsage = collectLocalHintUsage(loaded.hintUsage);
+
+        set({
+          theme: detectedTheme,
+          solvedProblems: loaded.solvedProblems || {},
+          attemptsBySlug: loaded.attemptsBySlug || {},
+          activityDays: loaded.activityDays || {},
+          submissions: loaded.submissions || [],
+          userCodeDrafts: loaded.userCodeDrafts || {},
+          testHistory: loaded.testHistory || [],
+          hintUsage,
+          settings: {
+            theme: loaded.settings?.theme || detectedTheme,
+            preferredLanguage: loaded.settings?.preferredLanguage,
+            effectsLevel: loaded.settings?.effectsLevel,
+            updatedAt: loaded.settings?.updatedAt || new Date(0).toISOString(),
+          },
+          isHydrated: true,
+        });
+        return;
       } catch (e) {
         console.warn("Failed hydrating store from localStorage:", e);
       }
@@ -138,21 +235,73 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
     set({ isHydrated: true });
   },
 
-  toggleTheme: () => {
-    const nextTheme = get().theme === "dark" ? "light" : "dark";
-    if (typeof document !== "undefined") {
-      if (nextTheme === "light") {
+  switchUserStore: (userId) => {
+    const loaded = localProgressStore.load(userId);
+    const hintUsage = collectLocalHintUsage(loaded.hintUsage);
+    set({
+      activeUserId: userId,
+      solvedProblems: loaded.solvedProblems || {},
+      attemptsBySlug: loaded.attemptsBySlug || {},
+      activityDays: loaded.activityDays || {},
+      submissions: loaded.submissions || [],
+      userCodeDrafts: loaded.userCodeDrafts || {},
+      testHistory: loaded.testHistory || [],
+      hintUsage,
+      settings: loaded.settings || { updatedAt: new Date(0).toISOString() },
+      syncStatus: userId ? "idle" : "idle",
+      remoteVersion: 0,
+      lastSyncedAt: null,
+      isHydrated: true,
+    });
+  },
+
+  applyMergedProgress: (merged, remoteVersion, syncedAt) => {
+    const prev = get();
+    // Keep existing local code strings for matching submission IDs if present
+    const localCodeById = new Map<string, string>();
+    prev.submissions.forEach((s) => {
+      if (s.id && s.code) localCodeById.set(s.id, s.code);
+    });
+
+    const mergedSubmissions: SubmissionRecord[] = (merged.submissions || []).map((s) => ({
+      ...s,
+      code: localCodeById.get(s.id) || "",
+    }));
+
+    const nextTheme = merged.settings?.theme || prev.theme;
+    if (merged.settings?.theme && typeof document !== "undefined") {
+      if (merged.settings.theme === "light") {
         document.documentElement.classList.remove("dark");
         document.documentElement.classList.add("light");
       } else {
         document.documentElement.classList.remove("light");
         document.documentElement.classList.add("dark");
       }
+      try {
+        localStorage.setItem("codeforge_theme", merged.settings.theme);
+      } catch {}
     }
-    set({ theme: nextTheme });
-    try {
-      localStorage.setItem("codeforge_theme", nextTheme);
-    } catch {}
+
+    const nextState: Partial<CodeForgeState> = {
+      theme: nextTheme,
+      solvedProblems: merged.solvedProblems || {},
+      attemptsBySlug: merged.attemptsBySlug || {},
+      activityDays: merged.activityDays || {},
+      submissions: mergedSubmissions,
+      testHistory: merged.testHistory || [],
+      hintUsage: merged.hintUsage || {},
+      settings: merged.settings || prev.settings,
+      remoteVersion,
+      ...(syncedAt !== undefined ? { lastSyncedAt: syncedAt } : {}),
+    };
+
+    set(nextState);
+    persistState({ ...prev, ...nextState } as CodeForgeState);
+  },
+
+  toggleTheme: () => {
+    const nextTheme = get().theme === "dark" ? "light" : "dark";
+    get().setTheme(nextTheme);
   },
 
   setTheme: (theme) => {
@@ -165,23 +314,63 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
         document.documentElement.classList.add("dark");
       }
     }
-    set({ theme });
+    const nextSettings: Partial<SyncedSettings> = {
+      ...get().settings,
+      theme,
+      updatedAt: new Date().toISOString(),
+    };
+    set((prev) => ({
+      theme,
+      settings: nextSettings,
+      mutationVersion: prev.mutationVersion + 1,
+    }));
     try {
       localStorage.setItem("codeforge_theme", theme);
     } catch {}
+    persistState(get());
+  },
+
+  updatePreferredLanguage: (language) => {
+    const nextSettings: Partial<SyncedSettings> = {
+      ...get().settings,
+      preferredLanguage: language,
+      updatedAt: new Date().toISOString(),
+    };
+    set((prev) => ({
+      settings: nextSettings,
+      mutationVersion: prev.mutationVersion + 1,
+    }));
+    persistState(get());
   },
 
   markProblemSolved: (slug, problemTitle, language, runtime, code) => {
     const now = new Date().toISOString();
-    const existing = get().solvedProblems;
-    const updatedSolved = {
+    const dayKey = now.slice(0, 10);
+    const prev = get();
+    const existing = prev.solvedProblems;
+    const nextAttempts = (prev.attemptsBySlug[slug] || existing[slug]?.attempts || 0) + 1;
+    const firstSolvedAt = existing[slug]?.firstSolvedAt || existing[slug]?.solvedAt || now;
+
+    const updatedSolved: Record<string, SolvedProblemRecord> = {
       ...existing,
       [slug]: {
         slug,
-        solvedAt: existing[slug]?.solvedAt || now,
+        solvedAt: firstSolvedAt,
+        firstSolvedAt,
         language,
         runtime,
+        attempts: nextAttempts,
       },
+    };
+
+    const updatedAttempts = {
+      ...prev.attemptsBySlug,
+      [slug]: nextAttempts,
+    };
+
+    const updatedActivityDays = {
+      ...prev.activityDays,
+      [dayKey]: (prev.activityDays[dayKey] || 0) + 1,
     };
 
     const newSubmission: SubmissionRecord = {
@@ -195,30 +384,26 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
       code,
     };
 
-    const updatedSubmissions = [newSubmission, ...get().submissions].slice(0, 100);
+    const updatedSubmissions = [newSubmission, ...prev.submissions].slice(0, 100);
+    const updatedHints = collectLocalHintUsage(prev.hintUsage);
 
     set({
       solvedProblems: updatedSolved,
+      attemptsBySlug: updatedAttempts,
+      activityDays: updatedActivityDays,
       submissions: updatedSubmissions,
+      hintUsage: updatedHints,
+      mutationVersion: prev.mutationVersion + 1,
     });
 
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          solvedProblems: updatedSolved,
-          submissions: updatedSubmissions,
-          userCodeDrafts: get().userCodeDrafts,
-          testHistory: get().testHistory,
-        })
-      );
-    } catch (e) {
-      console.warn("Failed to persist solved problem:", e);
-    }
+    persistState(get());
   },
 
   recordSubmission: (problemSlug, problemTitle, language, status, runtime, code) => {
     const now = new Date().toISOString();
+    const dayKey = now.slice(0, 10);
+    const prev = get();
+
     const newSubmission: SubmissionRecord = {
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
       problemSlug,
@@ -230,20 +415,26 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
       code,
     };
 
-    const updatedSubmissions = [newSubmission, ...get().submissions].slice(0, 100);
-    set({ submissions: updatedSubmissions });
+    const updatedSubmissions = [newSubmission, ...prev.submissions].slice(0, 100);
+    const updatedAttempts = {
+      ...prev.attemptsBySlug,
+      [problemSlug]: (prev.attemptsBySlug[problemSlug] || 0) + 1,
+    };
+    const updatedActivityDays = {
+      ...prev.activityDays,
+      [dayKey]: (prev.activityDays[dayKey] || 0) + 1,
+    };
+    const updatedHints = collectLocalHintUsage(prev.hintUsage);
 
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          solvedProblems: get().solvedProblems,
-          submissions: updatedSubmissions,
-          userCodeDrafts: get().userCodeDrafts,
-          testHistory: get().testHistory,
-        })
-      );
-    } catch {}
+    set({
+      submissions: updatedSubmissions,
+      attemptsBySlug: updatedAttempts,
+      activityDays: updatedActivityDays,
+      hintUsage: updatedHints,
+      mutationVersion: prev.mutationVersion + 1,
+    });
+
+    persistState(get());
   },
 
   saveCodeDraft: (slug, language, code) => {
@@ -252,46 +443,58 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
     drafts[slug][language] = code;
 
     set({ userCodeDrafts: drafts });
+    persistState(get());
     try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          solvedProblems: get().solvedProblems,
-          submissions: get().submissions,
-          userCodeDrafts: drafts,
-          testHistory: get().testHistory,
-        })
-      );
-      // Also persist direct per-problem, per-language key for instant recovery
       localStorage.setItem(`codeforge_draft_${slug}_${language}`, code);
     } catch {}
   },
 
   addTestHistory: (record) => {
-    const existing = get().testHistory.filter((item) => item.id !== record.id);
+    const prev = get();
+    const existing = prev.testHistory.filter((item) => item.id !== record.id);
     const updatedHistory = [record, ...existing].slice(0, 50);
-    set({ testHistory: updatedHistory });
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          solvedProblems: get().solvedProblems,
-          submissions: get().submissions,
-          userCodeDrafts: get().userCodeDrafts,
-          testHistory: updatedHistory,
-        })
-      );
-    } catch {}
+    const dayKey = (record.date || new Date().toISOString()).slice(0, 10);
+    const updatedActivityDays = {
+      ...prev.activityDays,
+      [dayKey]: (prev.activityDays[dayKey] || 0) + 1,
+    };
+
+    set({
+      testHistory: updatedHistory,
+      activityDays: updatedActivityDays,
+      mutationVersion: prev.mutationVersion + 1,
+    });
+    persistState(get());
+  },
+
+  recordHintUsage: (slug, count) => {
+    const prev = get();
+    const nextVal = Math.max(prev.hintUsage[slug] || 0, count);
+    if (nextVal === prev.hintUsage[slug]) return;
+    set({
+      hintUsage: { ...prev.hintUsage, [slug]: nextVal },
+      mutationVersion: prev.mutationVersion + 1,
+    });
+    persistState(get());
   },
 
   exportData: () => {
+    const s = get();
+    const synced = toSyncedProgressPayload({
+      solvedProblems: s.solvedProblems,
+      attemptsBySlug: s.attemptsBySlug,
+      activityDays: s.activityDays,
+      submissions: s.submissions,
+      testHistory: s.testHistory,
+      hintUsage: collectLocalHintUsage(s.hintUsage),
+      settings: s.settings,
+    });
     const data = {
       version: 1,
       exportedAt: new Date().toISOString(),
-      solvedProblems: get().solvedProblems,
-      submissions: get().submissions,
-      userCodeDrafts: get().userCodeDrafts,
-      testHistory: get().testHistory,
+      ...synced,
+      // Keep local code drafts in manual local JSON export for user convenience
+      userCodeDrafts: s.userCodeDrafts,
     };
     return JSON.stringify(data, null, 2);
   },
@@ -300,15 +503,20 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
     try {
       const parsed = JSON.parse(jsonData);
       if (parsed && typeof parsed === "object") {
+        const synced = toSyncedProgressPayload(parsed);
+        const prev = get();
         set({
-          solvedProblems: parsed.solvedProblems || {},
-          submissions: parsed.submissions || [],
-          userCodeDrafts: parsed.userCodeDrafts || {},
-          testHistory: Array.isArray(parsed.testHistory) ? parsed.testHistory : [],
+          solvedProblems: synced.solvedProblems,
+          attemptsBySlug: synced.attemptsBySlug,
+          activityDays: synced.activityDays,
+          submissions: parsed.submissions || synced.submissions,
+          userCodeDrafts: parsed.userCodeDrafts || prev.userCodeDrafts || {},
+          testHistory: synced.testHistory,
+          hintUsage: synced.hintUsage,
+          settings: synced.settings,
+          mutationVersion: prev.mutationVersion + 1,
         });
-        try {
-          localStorage.setItem(STORAGE_KEY, jsonData);
-        } catch {}
+        persistState(get());
         return true;
       }
       return false;
@@ -318,14 +526,56 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
   },
 
   resetAllData: () => {
+    const prev = get();
     set({
       solvedProblems: {},
+      attemptsBySlug: {},
+      activityDays: {},
       submissions: [],
       userCodeDrafts: {},
       testHistory: [],
+      hintUsage: {},
+      settings: { updatedAt: new Date().toISOString() },
+      mutationVersion: prev.mutationVersion + 1,
     });
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {}
+    localProgressStore.clear(prev.activeUserId);
+  },
+
+  clearBrowserProgress: (userId) => {
+    localProgressStore.clear(userId ?? get().activeUserId);
+    localProgressStore.clear(null); // also clear guest progress if shared PC option requested
+    if (typeof window !== "undefined") {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (
+            k &&
+            (k.startsWith("codeforge_draft_") ||
+              k.startsWith("codeforge_ai_hints_") ||
+              k.startsWith("codeforge_scratchpad_") ||
+              k.startsWith("codeforge_mock_test_") ||
+              k.startsWith("codeforge_quiz_"))
+          ) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {}
+    }
+    set({
+      activeUserId: null,
+      solvedProblems: {},
+      attemptsBySlug: {},
+      activityDays: {},
+      submissions: [],
+      userCodeDrafts: {},
+      testHistory: [],
+      hintUsage: {},
+      settings: { updatedAt: new Date(0).toISOString() },
+      remoteVersion: 0,
+      lastSyncedAt: null,
+      syncStatus: "idle",
+    });
   },
 }));

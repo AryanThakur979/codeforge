@@ -5,15 +5,16 @@ import { SubmissionRecord } from "@/store/useCodeForgeStore";
 
 interface ActivityHeatmapProps {
   submissions: SubmissionRecord[];
+  activityDays?: Record<string, number>;
 }
 
-export function ActivityHeatmap({ submissions }: ActivityHeatmapProps) {
+export function ActivityHeatmap({ submissions, activityDays }: ActivityHeatmapProps) {
   const [hoveredCell, setHoveredCell] = useState<{
     dateStr: string;
     count: number;
   } | null>(null);
 
-  // Group submissions by day (YYYY-MM-DD)
+  // Group submissions by day (YYYY-MM-DD) merged with synced activityDays
   const activityMap = useMemo(() => {
     const map = new Map<string, number>();
     submissions.forEach((s) => {
@@ -21,8 +22,15 @@ export function ActivityHeatmap({ submissions }: ActivityHeatmapProps) {
       const dateKey = s.timestamp.slice(0, 10);
       map.set(dateKey, (map.get(dateKey) || 0) + 1);
     });
+    if (activityDays) {
+      Object.entries(activityDays).forEach(([day, count]) => {
+        if (count > 0) {
+          map.set(day, Math.max(map.get(day) || 0, count));
+        }
+      });
+    }
     return map;
-  }, [submissions]);
+  }, [submissions, activityDays]);
 
   // Generate 16 weeks of calendar days leading up to today
   const weeks = useMemo(() => {
