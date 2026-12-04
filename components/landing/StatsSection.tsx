@@ -8,7 +8,7 @@ const stats = [
   { value: "3,000+", label: "Algorithmic Challenges", sub: "Easy, Medium & Hard" },
   { value: "100%", label: "Free Forever", sub: "No Credit Card Needed" },
   { value: `${SUPPORTED_LANGUAGES_COUNT}+`, label: "Languages Supported", sub: "Python 3, JS, C++, & More" },
-  { value: "0", label: "Mandatory Logins", sub: "Progress Saved in Browser" },
+  { value: "Free", label: "Guest Mode & Sync", sub: "Optional GitHub & Google Sign-In" },
 ];
 
 export function StatsSection() {

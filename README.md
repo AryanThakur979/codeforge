@@ -21,7 +21,7 @@
 - **Infinite Loop & Timeout Guard**: Hard 3,000 ms execution protection automatically terminates runaway loops (`while True`) without crashing the browser tab.
 - **Interactive 3D Visuals**: Three.js & `@react-three/fiber` hero scene with floating neon crystals, wireframe toroids, particle fields, and desktop mouse parallax, paired with an accessible CSS fallback for low-end hardware.
 - **Touch-Friendly Mobile IDE**: Powered by **CodeMirror 6** (instead of heavy desktop-centric editors like Monaco), complete with a mobile-optimized quick-symbol toolbar (`( )`, `{ }`, `[ ]`, `;`, `:`, `""`, `''`, `=`, `=>`, `Tab`).
-- **Complete Offline Privacy**: All streak tracking, submission histories, and draft solutions live in `localStorage`—no accounts or tracking required, with 1-click **JSON Export & Import**.
+- **Guest Mode & Optional Sync**: Start practicing without an account (`localStorage` + 1-click **JSON Export & Import**), or sign in optionally with GitHub or Google to sync your progress across devices via Neon Postgres (draft code always stays in your browser).
 - **20 Original Handcrafted Problems**: Covering Arrays, Two Pointers, Sliding Window, Stacks, Binary Search, Dynamic Programming, and Simulation.
 - **Visual Learning Roadmap**: 9-stage node-and-line milestone path with real-time mastery tracking.
 
@@ -246,7 +246,7 @@ npm run eval:hints
 
 ## 🚢 Deploy to Vercel (100% Free, Zero Config)
 
-Deploying CodeForge requires **no environment variables**, **no database**, and **no paid cloud addons**:
+Deploying CodeForge in **Guest Mode** requires **no environment variables**, **no database**, and **no paid cloud addons** (optional GitHub/Google sign-in and Neon Postgres sync can be enabled anytime via the env vars below):
 
 ### Step 1: Push to GitHub
 ```bash

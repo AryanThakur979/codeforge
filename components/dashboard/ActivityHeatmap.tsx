@@ -117,7 +117,7 @@ export function ActivityHeatmap({ submissions, activityDays }: ActivityHeatmapPr
 
       {/* Legend */}
       <div className="flex items-center justify-between text-xs text-slate-600 dark:text-gray-400 pt-2 border-t border-surface-border">
-        <span>Contributions saved in local browser storage</span>
+        <span>Saved locally in guest mode; synced when signed in</span>
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] font-mono text-slate-500 dark:text-gray-400">Less</span>
           <div className="w-3 h-3 rounded-[2px] bg-surface-secondary/60 border border-surface-border" />

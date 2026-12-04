@@ -17,7 +17,7 @@ export function CTASection() {
             Start Your Free Algorithmic Journey Today
           </h2>
           <p className="text-base sm:text-lg text-slate-600 dark:text-gray-300 max-w-2xl mx-auto mb-8 leading-relaxed">
-            No registration, no monthly subscription, no cloud latency. Open any problem and run your code immediately.
+            No mandatory sign-up, no monthly subscription, and zero paywalls. Practice as a guest immediately or sign in optionally to sync across devices.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">

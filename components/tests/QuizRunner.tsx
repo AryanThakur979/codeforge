@@ -1665,7 +1665,7 @@ export function QuizRunner({ onSessionStateChange }: QuizRunnerProps) {
         {/* Footer Launch */}
         <div className="pt-4 border-t border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="text-xs text-slate-500 dark:text-gray-400">
-            Practice test inspired by placement exam patterns • All answers stored locally.
+            Practice test inspired by placement exam patterns • Results saved locally or synced when signed in.
           </div>
 
           <button

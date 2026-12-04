@@ -20,9 +20,9 @@ const features = [
   },
   {
     icon: ShieldCheck,
-    title: "100% Free & No Sign-Up",
+    title: "100% Free, Sign-In Optional",
     description:
-      "No account required, no email subscriptions, and zero paywalls. Jump right into practice. Your progress is safely kept in your local browser.",
+      "Start practicing immediately in guest mode with zero paywalls, or sign in optionally with GitHub or Google to sync your progress across devices.",
     color: "purple",
   },
   {

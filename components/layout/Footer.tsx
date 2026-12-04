@@ -85,7 +85,7 @@ export function Footer() {
             </p>
             <div className="flex items-center gap-2 text-xs text-forge-cyan font-mono bg-forge-cyan/10 border border-forge-cyan/20 w-fit px-3 py-1 rounded-full">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Free to use • No login required</span>
+              <span>Free forever • Guest mode &amp; optional sync</span>
             </div>
           </div>
 
@@ -141,16 +141,16 @@ export function Footer() {
           {/* Developer / Open Source & Socials */}
           <div className="space-y-3">
             <h4 className="text-xs font-semibold text-slate-700 dark:text-gray-300 uppercase tracking-wider font-mono mb-3">
-              Open &amp; Private
+              Open &amp; Flexible
             </h4>
             <ul className="space-y-2 text-sm text-slate-600 dark:text-gray-400">
               <li className="flex items-center gap-2">
                 <Zap className="w-3.5 h-3.5 text-forge-amber" />
-                <span>No Mandatory Accounts</span>
+                <span>Guest Mode &amp; Optional Sync</span>
               </li>
               <li className="flex items-center gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-forge-green" />
-                <span>Progress Saved in Browser</span>
+                <span>Sync Progress Across Devices</span>
               </li>
               <li>
                 <a

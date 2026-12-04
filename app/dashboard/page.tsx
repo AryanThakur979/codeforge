@@ -166,7 +166,7 @@ export default function DashboardPage() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-forge-purple/10 border border-forge-purple/30 text-forge-purple text-xs font-mono uppercase tracking-wider">
                 {user
                   ? `Synced Account (${user.provider})`
-                  : "Local Browser Profile • No Login Required"}
+                  : "Guest Profile • Sign-In Optional"}
               </div>
               <SyncStatusChip />
             </div>
@@ -178,7 +178,7 @@ export default function DashboardPage() {
                 ? "Your solved problems, streaks, test history, and preferences sync automatically across devices. Code drafts remain local."
                 : authEnabled
                 ? "Your progress is stored locally in your browser. Optionally sign in anytime to sync progress across devices."
-                : "All your coding submissions, streaks, and solved challenges are stored directly in your browser."}
+                : "Your submissions, streaks, and solved challenges are stored locally in your browser in guest mode."}
             </p>
           </div>
 

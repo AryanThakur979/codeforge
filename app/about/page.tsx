@@ -117,7 +117,7 @@ export default function AboutPage() {
         </h1>
         <p className="text-base sm:text-lg text-slate-600 dark:text-gray-300 max-w-2xl mx-auto leading-relaxed">
           {siteConfig.name} is engineered to provide students and engineers worldwide with a
-          blazing-fast, private, and ad-free environment to practice data structures and algorithms.
+          blazing-fast, flexible, and ad-free environment to practice data structures and algorithms.
         </p>
         <div className="pt-2 flex justify-center">
           <ShareButton
@@ -164,10 +164,9 @@ export default function AboutPage() {
 
           <div className="p-5 rounded-2xl border border-surface-border bg-surface/40 backdrop-blur-md space-y-2">
             <ShieldCheck className="w-6 h-6 text-forge-green" />
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Local-First Privacy</h4>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Guest Mode &amp; Optional Sync</h4>
             <p className="text-xs text-slate-600 dark:text-gray-400 leading-relaxed">
-              Your submissions, draft codes, and progress heatmaps stay locally in your
-              browser storage. No mandatory account creation — optional sign-in syncs only your progress, never your code.
+              Your code drafts and scratchpad notes always stay in your browser. Start immediately in Guest Mode, or sign in optionally with GitHub or Google to sync your progress across devices.
             </p>
           </div>
 

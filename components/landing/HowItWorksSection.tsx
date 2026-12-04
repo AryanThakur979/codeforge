@@ -42,7 +42,7 @@ export function HowItWorksSection() {
             How CodeForge Works
           </h2>
           <p className="text-slate-600 dark:text-gray-400 text-sm sm:text-base leading-relaxed">
-            Zero servers, zero API tokens, and zero latency. Your machine is the execution engine.
+            In-browser JavaScript and Python run right on your machine with zero setup. Sign in only if you want cross-device sync.
           </p>
         </div>
 
