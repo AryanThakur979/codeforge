@@ -17,7 +17,7 @@ export const siteConfig = {
 
   // NOTE: Everything here is public. Fill in your details below.
   owner: {
-    name: "YOUR_NAME", // e.g. "Aryan" - replace with your display name
+    name: "Aryan Bhadoriya",
     tagline: "YOUR_TAGLINE", // e.g. "Full-Stack Engineer & Open-Source Creator" - one short line
     shortBio: "YOUR_SHORT_BIO", // e.g. "Building free algorithmic learning tools for students worldwide.\nPassionate about WebAssembly, system runtimes, and developer ergonomics." - 2 to 3 lines
     email: "", // optional (e.g. "you@example.com"), leave empty if you prefer not to display email
@@ -30,7 +30,7 @@ export const siteConfig = {
   },
 
   author: {
-    name: "Aryan",
+    name: "Aryan Bhadoriya",
     github: "https://github.com/AryanThakur979",
   },
   links: {
@@ -70,7 +70,7 @@ export function isValidOwnerLink(url?: string): boolean {
 export function getOwnerDisplayName(): string {
   const name = siteConfig.owner.name;
   if (!name || name === "YOUR_NAME") {
-    return siteConfig.author.name || "Aryan";
+    return siteConfig.author.name || "Aryan Bhadoriya";
   }
   return name;
 }

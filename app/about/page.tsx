@@ -252,7 +252,7 @@ export default function AboutPage() {
           {/* Details */}
           <div className="space-y-2 flex-1 min-w-0 text-center sm:text-left">
             <div>
-              <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight break-words">
                 {ownerDisplayName}
               </h3>
               <p className="text-xs font-mono text-forge-cyan font-medium">
