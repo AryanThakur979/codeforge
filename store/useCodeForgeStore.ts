@@ -12,7 +12,7 @@ import {
   SyncedProgressDocument,
   SyncedSettings,
   toSyncedProgressPayload,
-} from "@/lib/progress/schema";
+} from "@/lib/progress/payload";
 
 export interface SubmissionRecord {
   id: string;

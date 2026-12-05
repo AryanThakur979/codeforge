@@ -2,25 +2,26 @@
 
 import { useEffect, useRef, useState, useMemo } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Float, OrbitControls } from "@react-three/drei";
-import * as THREE from "three";
+import { Float } from "@react-three/drei";
+import { MathUtils, AdditiveBlending } from "three";
+import type { Group, Mesh, Points } from "three";
 import { HeroFallback } from "./HeroFallback";
 
 function CentralShape({ pointer }: { pointer: React.MutableRefObject<[number, number]> }) {
-  const meshRef = useRef<THREE.Group>(null);
-  const ringRef = useRef<THREE.Mesh>(null);
-  const outerRingRef = useRef<THREE.Mesh>(null);
+  const meshRef = useRef<Group>(null);
+  const ringRef = useRef<Mesh>(null);
+  const outerRingRef = useRef<Mesh>(null);
 
   useFrame((state, delta) => {
     if (!meshRef.current) return;
     // Smooth auto-rotation plus subtle pointer follow
     meshRef.current.rotation.y += delta * 0.35;
-    meshRef.current.rotation.x = THREE.MathUtils.lerp(
+    meshRef.current.rotation.x = MathUtils.lerp(
       meshRef.current.rotation.x,
       pointer.current[1] * 0.4,
       0.05
     );
-    meshRef.current.rotation.z = THREE.MathUtils.lerp(
+    meshRef.current.rotation.z = MathUtils.lerp(
       meshRef.current.rotation.z,
       -pointer.current[0] * 0.4,
       0.05
@@ -127,7 +128,7 @@ function CyberParticles({ count = 120 }: { count?: number }) {
     return coords;
   }, [count]);
 
-  const ref = useRef<THREE.Points>(null);
+  const ref = useRef<Points>(null);
 
   useFrame((_, delta) => {
     if (!ref.current) return;
@@ -147,7 +148,7 @@ function CyberParticles({ count = 120 }: { count?: number }) {
         color="#00F0FF"
         transparent
         opacity={0.7}
-        blending={THREE.AdditiveBlending}
+        blending={AdditiveBlending}
       />
     </points>
   );
@@ -155,6 +156,9 @@ function CyberParticles({ count = 120 }: { count?: number }) {
 
 export function HeroCanvas() {
   const [hasWebGL, setHasWebGL] = useState<boolean | null>(null);
+  const [isInView, setIsInView] = useState(true);
+  const [isTabHidden, setIsTabHidden] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const pointer = useRef<[number, number]>([0, 0]);
 
   useEffect(() => {
@@ -167,6 +171,24 @@ export function HeroCanvas() {
       setHasWebGL(false);
     }
 
+    const handleVisibilityChange = () => {
+      setIsTabHidden(document.hidden);
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (containerRef.current && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]) {
+            setIsInView(entries[0].isIntersecting);
+          }
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(containerRef.current);
+    }
+
     const handlePointerMove = (e: MouseEvent) => {
       const x = (e.clientX / window.innerWidth) * 2 - 1;
       const y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -175,6 +197,8 @@ export function HeroCanvas() {
 
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (observer) observer.disconnect();
       window.removeEventListener("pointermove", handlePointerMove);
     };
   }, []);
@@ -183,12 +207,18 @@ export function HeroCanvas() {
     return <HeroFallback />;
   }
 
+  const shouldAnimate = isInView && !isTabHidden;
+
   return (
-    <div className="relative w-full h-[440px] sm:h-[500px] lg:h-[560px] flex items-center justify-center">
+    <div
+      ref={containerRef}
+      className="relative w-full h-[440px] sm:h-[500px] lg:h-[560px] flex items-center justify-center"
+    >
       {/* Background radial atmosphere */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,240,255,0.08)_0%,transparent_70%)] pointer-events-none" />
 
       <Canvas
+        frameloop={shouldAnimate ? "always" : "never"}
         camera={{ position: [0, 0, 6.5], fov: 45 }}
         dpr={[1, 1.5]}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}

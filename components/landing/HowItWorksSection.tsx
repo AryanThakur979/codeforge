@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Terminal, CheckCircle2, Play, Trophy } from "lucide-react";
 
 const steps = [
@@ -47,15 +46,11 @@ export function HowItWorksSection() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {steps.map((s, idx) => {
+          {steps.map((s) => {
             const Icon = s.icon;
             return (
-              <motion.div
+              <div
                 key={s.step}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.4, delay: idx * 0.1 }}
                 className="relative rounded-2xl border border-surface-border bg-surface/50 p-6 backdrop-blur-md flex flex-col justify-between"
               >
                 <div>
@@ -70,7 +65,7 @@ export function HowItWorksSection() {
                   <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">{s.title}</h3>
                   <p className="text-xs text-slate-600 dark:text-gray-400 leading-relaxed">{s.desc}</p>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>

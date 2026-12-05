@@ -42,6 +42,24 @@ function UIEffectsManager() {
   useEffect(() => {
     if (config.level === "off") return;
 
+    let magneticButtonsCache: HTMLElement[] = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-magnetic], .btn-magnetic")
+    );
+    let mutationTimer: ReturnType<typeof setTimeout> | null = null;
+    let domObserver: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined" && document.body) {
+      domObserver = new MutationObserver(() => {
+        if (mutationTimer) return;
+        mutationTimer = setTimeout(() => {
+          mutationTimer = null;
+          magneticButtonsCache = Array.from(
+            document.querySelectorAll<HTMLElement>("[data-magnetic], .btn-magnetic")
+          );
+        }, 250);
+      });
+      domObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
     // 1. INTERACTIVE BACKGROUND & SPOTLIGHT CARDS LISTENER
     const handlePointerMove = (e: PointerEvent) => {
       if (rafIdRef.current) return;
@@ -70,10 +88,9 @@ function UIEffectsManager() {
           }
         }
 
-        // Magnetic effect on primary CTA buttons
+        // Magnetic effect on primary CTA buttons (uses cached list instead of per-frame DOM query)
         if (config.magneticButtons && !isTouchDevice && !isReducedMotionSystem) {
-          const magneticButtons = document.querySelectorAll<HTMLElement>("[data-magnetic], .btn-magnetic");
-          magneticButtons.forEach((btn) => {
+          magneticButtonsCache.forEach((btn) => {
             const rect = btn.getBoundingClientRect();
             const centerX = rect.left + rect.width / 2;
             const centerY = rect.top + rect.height / 2;
@@ -156,6 +173,8 @@ function UIEffectsManager() {
       document.removeEventListener("mousemove", handleTiltPointerMove);
       document.removeEventListener("mouseout", handleTiltPointerLeave);
       if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+      if (mutationTimer) clearTimeout(mutationTimer);
+      if (domObserver) domObserver.disconnect();
       if (observer) observer.disconnect();
     };
   }, [config, isReducedMotionSystem, isTouchDevice]);

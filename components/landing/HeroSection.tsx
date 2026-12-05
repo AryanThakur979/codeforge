@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
 import { Sparkles, ArrowRight, Terminal, Cpu, ShieldCheck } from "lucide-react";
 import { HeroFallback } from "@/components/3d/HeroFallback";
 
@@ -15,6 +15,41 @@ const HeroCanvas = dynamic(
 );
 
 export function HeroSection() {
+  const [mount3D, setMount3D] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const enable3D = () => {
+      if (!cancelled) setMount3D(true);
+    };
+
+    // Defer heavy Three.js / WebGL bundle until after first paint + main-thread idle
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    let idleId: number | null = null;
+    const fallbackTimer = window.setTimeout(enable3D, 1600);
+
+    if (typeof win.requestIdleCallback === "function") {
+      idleId = win.requestIdleCallback(
+        () => {
+          window.clearTimeout(fallbackTimer);
+          enable3D();
+        },
+        { timeout: 1600 }
+      );
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackTimer);
+      if (idleId !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleId);
+      }
+    };
+  }, []);
   return (
     <section className="relative overflow-hidden pt-6 pb-16 md:pt-12 md:pb-24">
       {/* Background neon ambient gradients */}
@@ -24,10 +59,8 @@ export function HeroSection() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Column: Animated Headline & CTAs */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
+          <div
+            style={{ animation: "cf-hero-enter 0.6s ease-out both" }}
             className="lg:col-span-7 space-y-6 text-center lg:text-left z-10"
           >
             {/* Pill Badge */}
@@ -55,6 +88,7 @@ export function HeroSection() {
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
               <Link
                 href="/problems"
+                prefetch={false}
                 data-magnetic="true"
                 className="group relative inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:shadow-cyan-400/60 hover:scale-[1.03] active:scale-[0.98] transition-all duration-200 w-full sm:w-auto btn-magnetic"
               >
@@ -65,6 +99,7 @@ export function HeroSection() {
 
               <Link
                 href="/roadmap"
+                prefetch={false}
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-semibold text-slate-800 dark:text-foreground bg-surface/70 hover:bg-surface-secondary border border-surface-border hover:border-forge-purple/50 transition-all duration-200 w-full sm:w-auto"
               >
                 <span>View Learning Path</span>
@@ -86,23 +121,25 @@ export function HeroSection() {
                 <span className="text-xs text-slate-600 dark:text-gray-300 font-mono">Isolated Web Worker</span>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Right Column: 3D Scene */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.8, delay: 0.2 }}
+          <div
+            style={{ animation: "cf-hero-scale-enter 0.7s ease-out 0.15s both" }}
             className="lg:col-span-5 relative"
           >
-            <div className="relative rounded-2xl border border-surface-border bg-surface/30 backdrop-blur-xl p-2 sm:p-4 shadow-glow-card overflow-hidden">
+            <div
+              onPointerEnter={() => setMount3D(true)}
+              onTouchStart={() => setMount3D(true)}
+              className="relative rounded-2xl border border-surface-border bg-surface/30 backdrop-blur-xl p-2 sm:p-4 shadow-glow-card overflow-hidden"
+            >
               {/* Corner accent glow lines */}
               <div className="absolute top-0 left-0 w-8 h-8 border-t-2 border-l-2 border-forge-cyan" />
               <div className="absolute top-0 right-0 w-8 h-8 border-t-2 border-r-2 border-forge-purple" />
               <div className="absolute bottom-0 left-0 w-8 h-8 border-b-2 border-l-2 border-forge-purple" />
               <div className="absolute bottom-0 right-0 w-8 h-8 border-b-2 border-r-2 border-forge-pink" />
 
-              <HeroCanvas />
+              {mount3D ? <HeroCanvas /> : <HeroFallback />}
 
               <div className="text-center pb-2">
                 <span className="text-[11px] font-mono text-slate-500 dark:text-gray-400 uppercase tracking-widest">
@@ -110,7 +147,7 @@ export function HeroSection() {
                 </span>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>

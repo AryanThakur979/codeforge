@@ -76,6 +76,7 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={`relative px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
                   isActive
                     ? "text-forge-cyan bg-forge-cyan/15 border border-forge-cyan/30 shadow-sm font-semibold"
@@ -153,6 +154,7 @@ export function Navbar() {
                   </Link>
                   <Link
                     href="/dashboard"
+                    prefetch={false}
                     role="menuitem"
                     onClick={() => setUserMenuOpen(false)}
                     className="min-h-[44px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-mono text-slate-700 dark:text-gray-200 hover:bg-surface-secondary hover:text-forge-cyan transition-colors"
@@ -179,6 +181,7 @@ export function Navbar() {
 
           <Link
             href="/problems"
+            prefetch={false}
             className="min-h-[44px] relative inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white dark:text-slate-950 bg-forge-cyan hover:opacity-90 transition-all shadow-neon-cyan hover:scale-[1.02] active:scale-[0.98]"
           >
             <Sparkles className="w-4 h-4" />

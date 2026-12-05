@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import {
   Cpu,
   ShieldCheck,
@@ -73,18 +72,13 @@ export function FeaturesSection() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((item, index) => {
+          {features.map((item) => {
             const Icon = item.icon;
             return (
-              <motion.div
+              <div
                 key={item.title}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: index * 0.08 }}
-                whileHover={{ y: -6, transition: { duration: 0.2 } }}
                 data-spotlight="true"
-                className="group relative rounded-2xl border border-surface-border bg-surface/40 hover:bg-surface-secondary/70 p-6 backdrop-blur-xl transition-all duration-300 spotlight-card"
+                className="group relative rounded-2xl border border-surface-border bg-surface/40 hover:bg-surface-secondary/70 hover:-translate-y-1.5 p-6 backdrop-blur-xl transition-all duration-300 spotlight-card"
               >
                 <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-surface-secondary border border-surface-border group-hover:border-forge-cyan/50 mb-5 transition-colors">
                   <Icon className="w-6 h-6 text-forge-cyan group-hover:scale-110 transition-transform" />
@@ -95,7 +89,7 @@ export function FeaturesSection() {
                 <p className="text-sm text-slate-600 dark:text-gray-400 leading-relaxed">
                   {item.description}
                 </p>
-              </motion.div>
+              </div>
             );
           })}
         </div>

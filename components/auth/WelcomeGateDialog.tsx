@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import { signIn, getProviders } from "next-auth/react";
 import { Github, Loader2, Terminal, X, AlertCircle, RotateCcw } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { useEffects } from "@/components/effects/EffectsContext";
@@ -127,6 +126,7 @@ export function WelcomeGateDialog({
     setLoadingProvider(provider);
 
     try {
+      const { signIn, getProviders } = await import("next-auth/react");
       const currentUrl =
         `${window.location.pathname}${window.location.search}` || "/";
       const providers = await getProviders();

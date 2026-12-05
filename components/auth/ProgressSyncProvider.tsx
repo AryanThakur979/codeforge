@@ -11,7 +11,6 @@ import React, {
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { signOut as authSignOut } from "next-auth/react";
 import {
   Cloud,
   CheckCircle2,
@@ -25,7 +24,7 @@ import {
 import type { SafeSessionUser } from "@/auth";
 import { SyncStatusState, useCodeForgeStore } from "@/store/useCodeForgeStore";
 import { localProgressStore, remoteProgressStore } from "@/lib/progress/store";
-import { toSyncedProgressPayload } from "@/lib/progress/schema";
+import { toSyncedProgressPayload } from "@/lib/progress/payload";
 import { hasMeaningfulProgress, mergeProgressDocuments } from "@/lib/progress/merge";
 import {
   hasNoGateQueryParam,
@@ -447,6 +446,7 @@ export function ProgressSyncProvider({
     } catch {}
 
     try {
+      const { signOut: authSignOut } = await import("next-auth/react");
       await authSignOut({ redirectTo: "/" });
     } catch {
       window.location.href = "/";

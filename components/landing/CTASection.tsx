@@ -23,6 +23,7 @@ export function CTASection() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               href="/problems"
+              prefetch={false}
               data-magnetic="true"
               className="group inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl font-bold text-white dark:text-background bg-forge-cyan shadow-neon-cyan hover:shadow-cyan-400/60 hover:scale-105 active:scale-[0.98] transition-all duration-200 btn-magnetic"
             >
@@ -33,6 +34,7 @@ export function CTASection() {
 
             <Link
               href="/roadmap"
+              prefetch={false}
               className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl font-bold text-slate-800 dark:text-white bg-surface-secondary border border-surface-border hover:border-forge-purple/50 transition-colors"
             >
               <span>Explore Topic Roadmap</span>

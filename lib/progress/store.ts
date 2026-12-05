@@ -1,4 +1,4 @@
-import { SyncedProgressDocument, SyncedSettings, toSyncedProgressPayload } from "./schema";
+import { SyncedProgressDocument, SyncedSettings, toSyncedProgressPayload } from "./payload";
 import { mergeProgressDocuments } from "./merge";
 import { TestHistoryRecord } from "@/types/testLab";
 

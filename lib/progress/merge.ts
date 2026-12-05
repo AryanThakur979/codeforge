@@ -3,7 +3,7 @@ import {
   SyncedSolvedProblem,
   SyncedSubmission,
   createEmptySyncedProgress,
-} from "./schema";
+} from "./payload";
 import { TestHistoryRecord } from "@/types/testLab";
 
 function parseTimeMs(iso?: string): number {
