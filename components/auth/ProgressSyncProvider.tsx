@@ -9,6 +9,7 @@ import React, {
   useCallback,
 } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { signOut as authSignOut } from "next-auth/react";
 import {
@@ -26,6 +27,17 @@ import { SyncStatusState, useCodeForgeStore } from "@/store/useCodeForgeStore";
 import { localProgressStore, remoteProgressStore } from "@/lib/progress/store";
 import { toSyncedProgressPayload } from "@/lib/progress/schema";
 import { hasMeaningfulProgress, mergeProgressDocuments } from "@/lib/progress/merge";
+import {
+  hasNoGateQueryParam,
+  hasRecentWelcomeDecision,
+  isAutomatedVisitor,
+  writeWelcomeGateDecision,
+} from "@/components/auth/welcomeGateStorage";
+
+const WelcomeGateDialog = dynamic(
+  () => import("@/components/auth/WelcomeGateDialog").then((m) => m.WelcomeGateDialog),
+  { ssr: false }
+);
 
 interface AuthSyncContextValue {
   authEnabled: boolean;
@@ -68,6 +80,8 @@ export function ProgressSyncProvider({
 }: ProgressSyncProviderProps) {
   const pathname = usePathname();
   const [authEnabled, setAuthEnabled] = useState<boolean>(false);
+  const [githubEnabled, setGithubEnabled] = useState<boolean>(false);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean>(false);
   const [user, setUser] = useState<SafeSessionUser | null>(null);
   const [authResolved, setAuthResolved] = useState<boolean>(false);
   const [showMergePrompt, setShowMergePrompt] = useState(false);
@@ -75,6 +89,7 @@ export function ProgressSyncProvider({
   const [clearOnSignOut, setClearOnSignOut] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(true);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
 
   const {
     syncStatus,
@@ -101,6 +116,8 @@ export function ProgressSyncProvider({
         if (!active) return;
         if (data && typeof data === "object") {
           setAuthEnabled(Boolean(data.authEnabled));
+          setGithubEnabled(Boolean(data.github));
+          setGoogleEnabled(Boolean(data.google));
           setUser(data.user || null);
         }
         setAuthResolved(true);
@@ -113,15 +130,68 @@ export function ProgressSyncProvider({
     };
   }, []);
 
-  // Check guest banner dismissal
+  // Check guest banner dismissal (including 30-day welcome guest choice)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const dismissed = localStorage.getItem(GUEST_BANNER_DISMISSED_KEY) === "1";
-      setBannerDismissed(dismissed);
+      const dismissedBanner = localStorage.getItem(GUEST_BANNER_DISMISSED_KEY) === "1";
+      const dismissedWelcome = hasRecentWelcomeDecision();
+      setBannerDismissed(dismissedBanner || dismissedWelcome);
     } catch {
       setBannerDismissed(false);
     }
+  }, []);
+
+  // Schedule one-time Welcome dialog strictly on home page (/) for eligible visitors
+  useEffect(() => {
+    const isHomePage = pathname === "/";
+    const hasProvider = githubEnabled || googleEnabled;
+
+    if (!isHomePage || !authResolved || !authEnabled || !hasProvider || user) {
+      setWelcomeOpen(false);
+      return;
+    }
+
+    if (hasNoGateQueryParam() || isAutomatedVisitor() || hasRecentWelcomeDecision()) {
+      setWelcomeOpen(false);
+      if (hasRecentWelcomeDecision()) {
+        setBannerDismissed(true);
+      }
+      return;
+    }
+
+    const isMobileViewport = window.matchMedia("(max-width: 767px)").matches;
+    if (!isMobileViewport) {
+      const timer = window.setTimeout(() => {
+        setWelcomeOpen(true);
+      }, 1000);
+      return () => {
+        window.clearTimeout(timer);
+      };
+    }
+
+    let triggered = false;
+    const triggerOpen = () => {
+      if (triggered) return;
+      triggered = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", triggerOpen);
+      setWelcomeOpen(true);
+    };
+
+    const timer = window.setTimeout(triggerOpen, 6000);
+    window.addEventListener("scroll", triggerOpen, { passive: true, once: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", triggerOpen);
+    };
+  }, [pathname, authResolved, authEnabled, githubEnabled, googleEnabled, user]);
+
+  const handleWelcomeChooseGuest = useCallback(() => {
+    writeWelcomeGateDecision("guest");
+    setWelcomeOpen(false);
+    setBannerDismissed(true);
   }, []);
 
   const performPullAndMerge = useCallback(
@@ -392,8 +462,25 @@ export function ProgressSyncProvider({
     pathname.startsWith("/privacy") ||
     pathname.startsWith("/terms");
 
+  // Evaluated strictly after client auth resolution (authResolved is false on SSR/hydration)
+  const welcomeWillScheduleOnHome =
+    authResolved &&
+    pathname === "/" &&
+    authEnabled &&
+    (githubEnabled || googleEnabled) &&
+    !user &&
+    !hasNoGateQueryParam() &&
+    !isAutomatedVisitor() &&
+    !hasRecentWelcomeDecision();
+
   const showGuestBanner =
-    authResolved && authEnabled && !user && !bannerDismissed && !isDistractionFreeRoute;
+    authResolved &&
+    authEnabled &&
+    !user &&
+    !bannerDismissed &&
+    !welcomeOpen &&
+    !welcomeWillScheduleOnHome &&
+    !isDistractionFreeRoute;
 
   return (
     <AuthSyncContext.Provider
@@ -528,6 +615,15 @@ export function ProgressSyncProvider({
             </div>
           </div>
         </div>
+      )}
+
+      {/* One-time Optional Welcome Dialog (Home page only, lazy-loaded client-only) */}
+      {welcomeOpen && pathname === "/" && authEnabled && !user && (githubEnabled || googleEnabled) && (
+        <WelcomeGateDialog
+          githubEnabled={githubEnabled}
+          googleEnabled={googleEnabled}
+          onChooseGuest={handleWelcomeChooseGuest}
+        />
       )}
 
       {children}
