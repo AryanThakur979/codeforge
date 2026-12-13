@@ -89,9 +89,6 @@ if __name__ == "__main__":
       { id: 1, input: [[2, 7, 11, 15], 9], expected: [0, 1], isHidden: false },
       { id: 2, input: [[3, 2, 4], 6], expected: [1, 2], isHidden: false },
       { id: 3, input: [[3, 3], 6], expected: [0, 1], isHidden: false },
-      { id: 4, input: [[-1, -2, -3, -4, -5], -8], expected: [2, 4], isHidden: true },
-      { id: 5, input: [[0, 4, 3, 0], 0], expected: [0, 3], isHidden: true },
-      { id: 6, input: [[1000, 2000, 3000, 4000], 7000], expected: [2, 3], isHidden: true },
     ],
   },
   {
@@ -153,9 +150,6 @@ function isPalindrome(s) {
       { id: 1, input: ["A man, a plan, a canal: Panama"], expected: true, isHidden: false },
       { id: 2, input: ["race a car"], expected: false, isHidden: false },
       { id: 3, input: [" "], expected: true, isHidden: false },
-      { id: 4, input: ["0P"], expected: false, isHidden: true },
-      { id: 5, input: ["No 'x' in Nixon"], expected: true, isHidden: true },
-      { id: 6, input: ["12321"], expected: true, isHidden: true },
     ],
   },
   {
@@ -223,9 +217,6 @@ function isValidDelimiters(s) {
       { id: 1, input: ["()"], expected: true, isHidden: false },
       { id: 2, input: ["()[]{}"], expected: true, isHidden: false },
       { id: 3, input: ["(]"], expected: false, isHidden: false },
-      { id: 4, input: ["([{}])"], expected: true, isHidden: true },
-      { id: 5, input: ["]["], expected: false, isHidden: true },
-      { id: 6, input: ["{([])}"], expected: true, isHidden: true },
     ],
   },
   {
@@ -291,9 +282,6 @@ function maxSubArrayGain(nums) {
       { id: 1, input: [[-2, 1, -3, 4, -1, 2, 1, -5, 4]], expected: 6, isHidden: false },
       { id: 2, input: [[1]], expected: 1, isHidden: false },
       { id: 3, input: [[5, 4, -1, 7, 8]], expected: 23, isHidden: false },
-      { id: 4, input: [[-5, -2, -8, -1]], expected: -1, isHidden: true },
-      { id: 5, input: [[-1, 0, -2]], expected: 0, isHidden: true },
-      { id: 6, input: [[1, 2, 3, 4, 5]], expected: 15, isHidden: true },
     ],
   },
   {
@@ -354,8 +342,6 @@ function mergeSortedArrays(nums1, nums2) {
       { id: 1, input: [[1, 3, 5], [2, 4, 6]], expected: [1, 2, 3, 4, 5, 6], isHidden: false },
       { id: 2, input: [[], [0]], expected: [0], isHidden: false },
       { id: 3, input: [[1, 2, 3], []], expected: [1, 2, 3], isHidden: false },
-      { id: 4, input: [[2, 2, 2], [2, 2]], expected: [2, 2, 2, 2, 2], isHidden: true },
-      { id: 5, input: [[-5, -1, 4], [-3, 0, 8]], expected: [-5, -3, -1, 0, 4, 8], isHidden: true },
     ],
   },
   {
@@ -414,8 +400,6 @@ function codeForgeBuzz(n) {
       { id: 1, input: [3], expected: ["1", "2", "Code"], isHidden: false },
       { id: 2, input: [5], expected: ["1", "2", "Code", "4", "Forge"], isHidden: false },
       { id: 3, input: [15], expected: ["1","2","Code","4","Forge","Code","7","8","Code","Forge","11","Code","13","14","CodeForge"], isHidden: false },
-      { id: 4, input: [1], expected: ["1"], isHidden: true },
-      { id: 5, input: [6], expected: ["1", "2", "Code", "4", "Forge", "Code"], isHidden: true },
     ],
   },
   {
@@ -476,9 +460,6 @@ function isAnagram(s, t) {
       { id: 1, input: ["anagram", "nagaram"], expected: true, isHidden: false },
       { id: 2, input: ["rat", "car"], expected: false, isHidden: false },
       { id: 3, input: ["listen", "silent"], expected: true, isHidden: false },
-      { id: 4, input: ["a", "ab"], expected: false, isHidden: true },
-      { id: 5, input: ["meteor", "remote"], expected: true, isHidden: true },
-      { id: 6, input: ["aa", "a"], expected: false, isHidden: true },
     ],
   },
   {
@@ -541,9 +522,6 @@ function binarySearch(nums, target) {
       { id: 1, input: [[-1, 0, 3, 5, 9, 12], 9], expected: 4, isHidden: false },
       { id: 2, input: [[-1, 0, 3, 5, 9, 12], 2], expected: -1, isHidden: false },
       { id: 3, input: [[5], 5], expected: 0, isHidden: false },
-      { id: 4, input: [[5], -5], expected: -1, isHidden: true },
-      { id: 5, input: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 1], expected: 0, isHidden: true },
-      { id: 6, input: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 10], expected: 9, isHidden: true },
     ],
   },
   {
@@ -609,10 +587,6 @@ function longestUniqueSubstr(s) {
       { id: 1, input: ["abcabcbb"], expected: 3, isHidden: false },
       { id: 2, input: ["bbbbb"], expected: 1, isHidden: false },
       { id: 3, input: ["pwwkew"], expected: 3, isHidden: false },
-      { id: 4, input: [""], expected: 0, isHidden: true },
-      { id: 5, input: [" "], expected: 1, isHidden: true },
-      { id: 6, input: ["au"], expected: 2, isHidden: true },
-      { id: 7, input: ["dvdf"], expected: 3, isHidden: true },
     ],
   },
   {
@@ -672,8 +646,6 @@ function reverseVowels(s) {
       { id: 1, input: ["hello"], expected: "holle", isHidden: false },
       { id: 2, input: ["CodeForge"], expected: "CedeForgo", isHidden: false },
       { id: 3, input: ["aA"], expected: "Aa", isHidden: false },
-      { id: 4, input: ["xyz"], expected: "xyz", isHidden: true },
-      { id: 5, input: ["aeiou"], expected: "uoiea", isHidden: true },
     ],
   },
   {
@@ -733,8 +705,6 @@ function rotateArray(nums, k) {
       { id: 1, input: [[1, 2, 3, 4, 5, 6, 7], 3], expected: [5, 6, 7, 1, 2, 3, 4], isHidden: false },
       { id: 2, input: [[-1, -100, 3, 99], 2], expected: [3, 99, -1, -100], isHidden: false },
       { id: 3, input: [[1, 2], 0], expected: [1, 2], isHidden: false },
-      { id: 4, input: [[1, 2], 3], expected: [2, 1], isHidden: true },
-      { id: 5, input: [[1], 100], expected: [1], isHidden: true },
     ],
   },
   {
@@ -798,8 +768,6 @@ function maxWaterArea(height) {
       { id: 1, input: [[1, 8, 6, 2, 5, 4, 8, 3, 7]], expected: 49, isHidden: false },
       { id: 2, input: [[1, 1]], expected: 1, isHidden: false },
       { id: 3, input: [[4, 3, 2, 1, 4]], expected: 16, isHidden: false },
-      { id: 4, input: [[1, 2, 1]], expected: 2, isHidden: true },
-      { id: 5, input: [[1, 2, 4, 3]], expected: 4, isHidden: true },
     ],
   },
   {
@@ -865,8 +833,6 @@ function findMissingNumber(nums) {
       { id: 1, input: [[3, 0, 1]], expected: 2, isHidden: false },
       { id: 2, input: [[0, 1]], expected: 2, isHidden: false },
       { id: 3, input: [[9,6,4,2,3,5,7,0,1]], expected: 8, isHidden: false },
-      { id: 4, input: [[0]], expected: 1, isHidden: true },
-      { id: 5, input: [[1]], expected: 0, isHidden: true },
     ],
   },
   {
@@ -927,8 +893,6 @@ function compressString(s) {
       { id: 1, input: ["aabcccccaaa"], expected: "a2b1c5a3", isHidden: false },
       { id: 2, input: ["abcdef"], expected: "abcdef", isHidden: false },
       { id: 3, input: ["aabb"], expected: "aabb", isHidden: false },
-      { id: 4, input: ["aaaaaa"], expected: "a6", isHidden: true },
-      { id: 5, input: [""], expected: "", isHidden: true },
     ],
   },
   {
@@ -988,8 +952,6 @@ function spiralOrder(matrix) {
       { id: 1, input: [[[1, 2, 3], [4, 5, 6], [7, 8, 9]]], expected: [1, 2, 3, 6, 9, 8, 7, 4, 5], isHidden: false },
       { id: 2, input: [[[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]], expected: [1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7], isHidden: false },
       { id: 3, input: [[[1]]], expected: [1], isHidden: false },
-      { id: 4, input: [[[1, 2], [3, 4]]], expected: [1, 2, 4, 3], isHidden: true },
-      { id: 5, input: [[[2, 5, 8], [4, 0, -1]]], expected: [2, 5, 8, -1, 0, 4], isHidden: true },
     ],
   },
   {
@@ -1059,8 +1021,6 @@ function coinChange(coins, amount) {
       { id: 1, input: [[1, 2, 5], 11], expected: 3, isHidden: false },
       { id: 2, input: [[2], 3], expected: -1, isHidden: false },
       { id: 3, input: [[1], 0], expected: 0, isHidden: false },
-      { id: 4, input: [[2, 5, 10, 1], 27], expected: 4, isHidden: true },
-      { id: 5, input: [[186, 419, 83, 408], 6249], expected: 20, isHidden: true },
     ],
   },
   {
@@ -1119,9 +1079,6 @@ function climbStairs(n) {
       { id: 1, input: [2], expected: 2, isHidden: false },
       { id: 2, input: [3], expected: 3, isHidden: false },
       { id: 3, input: [4], expected: 5, isHidden: false },
-      { id: 4, input: [1], expected: 1, isHidden: true },
-      { id: 5, input: [5], expected: 8, isHidden: true },
-      { id: 6, input: [10], expected: 89, isHidden: true },
     ],
   },
   {
@@ -1187,18 +1144,6 @@ function groupAnagrams(strs) {
       },
       { id: 2, input: [[""]], expected: [[""]], isHidden: false },
       { id: 3, input: [["a"]], expected: [["a"]], isHidden: false },
-      {
-        id: 4,
-        input: [["stop", "pots", "tops", "opts"]],
-        expected: [["opts", "pots", "stop", "tops"]],
-        isHidden: true,
-      },
-      {
-        id: 5,
-        input: [["cat", "dog", "tac", "god", "act"]],
-        expected: [["act", "cat", "tac"], ["dog", "god"]],
-        isHidden: true,
-      },
     ],
   },
   {
@@ -1260,9 +1205,6 @@ function hasJumpCycle(nextPointers) {
       { id: 1, input: [[1, 2, 0]], expected: true, isHidden: false },
       { id: 2, input: [[1, 2, -1]], expected: false, isHidden: false },
       { id: 3, input: [[-1]], expected: false, isHidden: false },
-      { id: 4, input: [[0]], expected: true, isHidden: true },
-      { id: 5, input: [[1, 3, -1, 2]], expected: false, isHidden: true },
-      { id: 6, input: [[1, 2, 3, 1]], expected: true, isHidden: true },
     ],
   },
   {
@@ -1326,9 +1268,6 @@ function maxProfit(prices) {
       { id: 1, input: [[7, 1, 5, 3, 6, 4]], expected: 5, isHidden: false },
       { id: 2, input: [[7, 6, 4, 3, 1]], expected: 0, isHidden: false },
       { id: 3, input: [[2, 4, 1]], expected: 2, isHidden: false },
-      { id: 4, input: [[1, 2]], expected: 1, isHidden: true },
-      { id: 5, input: [[3, 3, 3, 3]], expected: 0, isHidden: true },
-      { id: 6, input: [[1, 2, 4, 2, 5, 7, 2, 4, 9, 0]], expected: 8, isHidden: true },
     ],
   },
 ];
@@ -1424,12 +1363,11 @@ export function getProblemBySlug(slug: string): Problem | undefined {
     ],
     functionName: fnName,
     starterCode: {
-      javascript: `/**\n * @return {any}\n */\nvar ${fnName} = function(...args) {\n    // Your code here\n};\n`,
-      python: `def ${fnName}(*args):\n    # Your code here\n    pass\n`,
+      javascript: `/**\n * @param {...any} args\n * @return {any}\n */\nvar ${fnName} = function(...args) {\n    // Write your solution here\n    return null;\n};\n`,
+      python: `def ${fnName}(*args):\n    """Solve ${detail.title} and return the expected result."""\n    # Write your solution here\n    return None\n`,
     },
     testCases: [
       { id: 1, input: [], expected: true, isHidden: false },
-      { id: 2, input: [], expected: true, isHidden: true },
     ],
   };
 }

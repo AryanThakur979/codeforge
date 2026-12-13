@@ -13,6 +13,30 @@ import {
   SyncedSettings,
   toSyncedProgressPayload,
 } from "@/lib/progress/payload";
+import { isLegacySolutionDraft } from "@/lib/draftMigrationHashes";
+
+export const DRAFT_KEY_PREFIX = "cf-draft-v2-";
+
+export function getDraftStorageKey(slug: string, language: string): string {
+  return `${DRAFT_KEY_PREFIX}${slug}-${language}`;
+}
+
+function scrubLegacyDraftMap(
+  drafts: Record<string, Record<string, string>> | undefined
+): Record<string, Record<string, string>> {
+  const cleaned: Record<string, Record<string, string>> = {};
+  if (!drafts || typeof drafts !== "object") return cleaned;
+  for (const [slug, byLang] of Object.entries(drafts)) {
+    if (!byLang || typeof byLang !== "object") continue;
+    for (const [lang, val] of Object.entries(byLang)) {
+      if (typeof val === "string" && !isLegacySolutionDraft(val)) {
+        if (!cleaned[slug]) cleaned[slug] = {};
+        cleaned[slug][lang] = val;
+      }
+    }
+  }
+  return cleaned;
+}
 
 export interface SubmissionRecord {
   id: string;
@@ -148,14 +172,33 @@ export function getSavedDraft(
   storeDrafts?: Record<string, Record<string, string>>
 ): string | null {
   if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
-    return storeDrafts[slug][language];
+    const candidate = storeDrafts[slug][language];
+    if (!isLegacySolutionDraft(candidate)) {
+      return candidate;
+    }
   }
 
   if (typeof window !== "undefined") {
     try {
-      const direct = localStorage.getItem(`codeforge_draft_${slug}_${language}`);
-      if (typeof direct === "string") {
-        return direct;
+      const v2Key = getDraftStorageKey(slug, language);
+      const directV2 = localStorage.getItem(v2Key);
+      if (typeof directV2 === "string") {
+        if (!isLegacySolutionDraft(directV2)) {
+          return directV2;
+        }
+        localStorage.removeItem(v2Key);
+      }
+
+      // Migrate legacy v1 direct draft or userCodeDrafts if it contains student's own code (including "")
+      const legacyKey = `codeforge_draft_${slug}_${language}`;
+      const directLegacy = localStorage.getItem(legacyKey);
+      if (typeof directLegacy === "string") {
+        if (isLegacySolutionDraft(directLegacy)) {
+          localStorage.removeItem(legacyKey);
+          return null;
+        }
+        localStorage.setItem(v2Key, directLegacy);
+        return directLegacy;
       }
 
       const raw = localStorage.getItem(GUEST_STORAGE_KEY);
@@ -165,7 +208,12 @@ export function getSavedDraft(
           parsed?.userCodeDrafts?.[slug] &&
           typeof parsed.userCodeDrafts[slug][language] === "string"
         ) {
-          return parsed.userCodeDrafts[slug][language];
+          const bundled = parsed.userCodeDrafts[slug][language];
+          if (isLegacySolutionDraft(bundled)) {
+            return null;
+          }
+          localStorage.setItem(v2Key, bundled);
+          return bundled;
         }
       }
     } catch {}
@@ -216,7 +264,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           attemptsBySlug: loaded.attemptsBySlug || {},
           activityDays: loaded.activityDays || {},
           submissions: loaded.submissions || [],
-          userCodeDrafts: loaded.userCodeDrafts || {},
+          userCodeDrafts: scrubLegacyDraftMap(loaded.userCodeDrafts),
           testHistory: loaded.testHistory || [],
           hintUsage,
           settings: {
@@ -244,7 +292,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
       attemptsBySlug: loaded.attemptsBySlug || {},
       activityDays: loaded.activityDays || {},
       submissions: loaded.submissions || [],
-      userCodeDrafts: loaded.userCodeDrafts || {},
+      userCodeDrafts: scrubLegacyDraftMap(loaded.userCodeDrafts),
       testHistory: loaded.testHistory || [],
       hintUsage,
       settings: loaded.settings || { updatedAt: new Date(0).toISOString() },
@@ -445,7 +493,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
     set({ userCodeDrafts: drafts });
     persistState(get());
     try {
-      localStorage.setItem(`codeforge_draft_${slug}_${language}`, code);
+      localStorage.setItem(getDraftStorageKey(slug, language), code);
     } catch {}
   },
 
@@ -551,7 +599,8 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           const k = localStorage.key(i);
           if (
             k &&
-            (k.startsWith("codeforge_draft_") ||
+            (k.startsWith(DRAFT_KEY_PREFIX) ||
+              k.startsWith("codeforge_draft_") ||
               k.startsWith("codeforge_ai_hints_") ||
               k.startsWith("codeforge_scratchpad_") ||
               k.startsWith("codeforge_mock_test_") ||

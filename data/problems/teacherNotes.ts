@@ -1,3 +1,5 @@
+import "server-only";
+
 export interface TeacherNotes {
   coreIdea: string;
   optimalApproach: string;

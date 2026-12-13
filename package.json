@@ -13,7 +13,8 @@
     "test:submit": "node scripts/test-python-submit-fix.js",
     "test:lab": "node scripts/test-test-lab.js",
     "test:sync": "node scripts/test-sync.js",
-    "verify:languages": "node scripts/verify-languages.js"
+    "verify:languages": "node scripts/verify-languages.js",
+    "verify:starters": "node scripts/verify-starters.js"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

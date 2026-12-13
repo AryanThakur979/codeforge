@@ -5,6 +5,9 @@ import { judge0Runner } from "./judge0Runner";
 function stripTypeScriptTypes(tsCode: string): string {
   let js = tsCode;
 
+  // 0. Remove ambient declarations (e.g. declare const require: any;)
+  js = js.replace(/^\s*declare\s+[^\n;]+;?\s*$/gm, "");
+
   // 1. Remove interfaces and type aliases
   js = js.replace(/\b(?:interface|type)\s+[A-Za-z0-9_]+(?:\s*<[^>]+>)?\s*=?\s*\{[^}]*\};?/g, "");
   js = js.replace(/\btype\s+[A-Za-z0-9_]+\s*=\s*[^;]+;/g, "");

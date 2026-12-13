@@ -154,7 +154,7 @@ self.onmessage = function (e) {
         actual = scope.fn(...clonedInput);
         passed = deepEqual(actual, tc.expected) || compareTokens(actual, tc.expected);
       } else {
-        if (scope.solve) {
+        if (scope.solve && capturedLogs.length === 0) {
           scope.solve();
         }
         const stdoutStr = capturedLogs.join("\\n");

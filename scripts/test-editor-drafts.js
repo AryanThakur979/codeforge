@@ -27,19 +27,56 @@ global.localStorage = {
 global.window = {};
 
 const STORAGE_KEY = "codeforge_user_data_v1";
+const path = require("path");
+const fs = require("fs");
+const ts = require("typescript");
+
+function loadTs(relPath) {
+  const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+  const js = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const mod = { exports: {} };
+  new Function("require", "module", "exports", js)(require, mod, mod.exports);
+  return mod.exports;
+}
+
+const { isLegacySolutionDraft } = loadTs("lib/draftMigrationHashes.ts");
 
 function getSavedDraft(slug, language, storeDrafts) {
   // 1. Check in-memory store
   if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
-    return storeDrafts[slug][language];
+    const candidate = storeDrafts[slug][language];
+    if (!isLegacySolutionDraft(candidate)) {
+      return candidate;
+    }
   }
 
-  // 2. Check localStorage in browser
+  // 2. Check localStorage in browser (cf-draft-v2 first, then legacy migration)
   if (typeof window !== "undefined") {
     try {
-      const direct = localStorage.getItem(`codeforge_draft_${slug}_${language}`);
-      if (typeof direct === "string") {
-        return direct;
+      const v2Key = `cf-draft-v2-${slug}-${language}`;
+      const directV2 = localStorage.getItem(v2Key);
+      if (typeof directV2 === "string") {
+        if (!isLegacySolutionDraft(directV2)) {
+          return directV2;
+        }
+        localStorage.removeItem(v2Key);
+      }
+
+      const legacyKey = `codeforge_draft_${slug}_${language}`;
+      const directLegacy = localStorage.getItem(legacyKey);
+      if (typeof directLegacy === "string") {
+        if (isLegacySolutionDraft(directLegacy)) {
+          localStorage.removeItem(legacyKey);
+          return null;
+        }
+        localStorage.setItem(v2Key, directLegacy);
+        return directLegacy;
       }
 
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -49,7 +86,12 @@ function getSavedDraft(slug, language, storeDrafts) {
           parsed?.userCodeDrafts?.[slug] &&
           typeof parsed.userCodeDrafts[slug][language] === "string"
         ) {
-          return parsed.userCodeDrafts[slug][language];
+          const bundled = parsed.userCodeDrafts[slug][language];
+          if (isLegacySolutionDraft(bundled)) {
+            return null;
+          }
+          localStorage.setItem(v2Key, bundled);
+          return bundled;
         }
       }
     } catch {}
@@ -70,7 +112,7 @@ function saveCodeDraft(slug, language, code, userCodeDrafts) {
       userCodeDrafts,
     })
   );
-  localStorage.setItem(`codeforge_draft_${slug}_${language}`, code);
+  localStorage.setItem(`cf-draft-v2-${slug}-${language}`, code);
 }
 
 const STARTER_CODE = "def twoSum(nums, target):\n    pass";
@@ -172,4 +214,57 @@ console.log("🧪 Running Editor Drafts & Empty Code Preservation Tests...\n");
   console.log("✓ Test 5 Passed: Layout changes and divider resizes do not reset empty code");
 }
 
-console.log("\n🎉 ALL 5 EDITOR TESTS PASSED SUCCESSFULLY!\n");
+// Test 6: Legacy leaked starter / reference solution draft is discarded while student custom code is migrated to cf-draft-v2
+{
+  localStorage.clear();
+  const slug = "target-pair-sum";
+  const lang = "cpp";
+  const legacyLeakedCpp = `#include <iostream>
+#include <vector>
+#include <unordered_map>
+using namespace std;
+
+int main() {
+    ios_base::sync_with_stdio(false);
+    cin.tie(NULL);
+
+    int n;
+    if (!(cin >> n)) return 0;
+    vector<int> nums(n);
+    for (int i = 0; i < n; i++) {
+        cin >> nums[i];
+    }
+    int target;
+    cin >> target;
+
+    unordered_map<int, int> seen;
+    for (int i = 0; i < n; i++) {
+        int diff = target - nums[i];
+        if (seen.find(diff) != seen.end()) {
+            cout << seen[diff] << " " << i << "\\n";
+            return 0;
+        }
+        seen[nums[i]] = i;
+    }
+
+    return 0;
+}\r\n`;
+  localStorage.setItem(`codeforge_draft_${slug}_${lang}`, legacyLeakedCpp);
+  assert.strictEqual(getSavedDraft(slug, lang, {}), null, "Legacy leaked solution starter must be discarded");
+
+  const customStudentCode = "// my custom attempt\nint main() { return 0; }";
+  localStorage.setItem(`codeforge_draft_${slug}_java`, customStudentCode);
+  assert.strictEqual(
+    getSavedDraft(slug, "java", {}),
+    customStudentCode,
+    "Student custom draft must be preserved and migrated to cf-draft-v2"
+  );
+  assert.strictEqual(
+    localStorage.getItem(`cf-draft-v2-${slug}-java`),
+    customStudentCode,
+    "Migrated draft must be written under cf-draft-v2 key"
+  );
+  console.log("✓ Test 6 Passed: Legacy solution starters discarded cleanly while student custom code migrates to cf-draft-v2");
+}
+
+console.log("\n🎉 ALL 6 EDITOR TESTS PASSED SUCCESSFULLY!\n");

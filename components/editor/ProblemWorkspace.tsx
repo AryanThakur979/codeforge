@@ -612,7 +612,7 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
           return {
             id: tc.id,
             input: tc.input,
-            expected: tc.expected,
+            expected: expectedOutput !== undefined ? expectedOutput : tc.expected,
             stdin,
             expectedOutput,
             isHidden: tc.isHidden,
@@ -621,13 +621,93 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
         });
       }
 
-      if (isPython) {
-        return await pythonRunner.run(code, problem.functionName, casesToExecute);
-      } else if (isJS) {
-        return await jsRunner.run(code, problem.functionName, casesToExecute);
-      } else {
-        return await tsRunner.run(code, problem.functionName, casesToExecute);
+      const executeBrowserCases = async (casesToExecute: TestCaseInput[]) => {
+        if (isPython) {
+          return await pythonRunner.run(code, problem.functionName, casesToExecute);
+        } else if (isJS) {
+          return await jsRunner.run(code, problem.functionName, casesToExecute);
+        } else {
+          return await tsRunner.run(code, problem.functionName, casesToExecute);
+        }
+      };
+
+      const visibleRes = await executeBrowserCases(casesToExecute);
+
+      // For Submit on IO-spec problems, run server-only hidden test inputs in browser
+      // and grade outputs strictly on the server so expected outputs never reach the client.
+      if (mode === "submit" && customInput === undefined && PROBLEM_IO_SPECS[problem.slug]) {
+        if (visibleRes.status === "error") {
+          return visibleRes;
+        }
+        try {
+          const hiddenRes = await fetch("/api/tests/hidden-inputs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slug: problem.slug }),
+          });
+          if (hiddenRes.ok) {
+            const hiddenData = await hiddenRes.json();
+            const hiddenInputs: Array<{ id: number; input: string; description?: string }> =
+              Array.isArray(hiddenData?.inputs) ? hiddenData.inputs : [];
+
+            if (hiddenInputs.length > 0) {
+              const hiddenCases: TestCaseInput[] = hiddenInputs.map((h) => ({
+                id: h.id,
+                input: [h.input],
+                stdin: h.input,
+                expected: "",
+                expectedOutput: "",
+                isHidden: true,
+                description: h.description,
+              }));
+
+              const hiddenExec = await executeBrowserCases(hiddenCases);
+              const gradeRes = await fetch("/api/tests/grade", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  slug: problem.slug,
+                  results: hiddenExec.results.map((r) => ({
+                    id: r.testCaseId,
+                    actual: r.actual,
+                    error: r.error,
+                    isTimeout: r.isTimeout,
+                    runtime: r.runtime,
+                  })),
+                }),
+              });
+
+              if (gradeRes.ok) {
+                const gradeData = await gradeRes.json();
+                const gradedResults = Array.isArray(gradeData?.results) ? gradeData.results : [];
+                const combinedResults = [...visibleRes.results, ...gradedResults];
+                const allPassed = combinedResults.every((r) => r.passed);
+                const anyTle = combinedResults.some((r) => r.isTimeout) || hiddenExec.status === "tle";
+                const totalRuntime = Number(
+                  (visibleRes.totalRuntime + (hiddenExec.totalRuntime || 0)).toFixed(2)
+                );
+
+                return {
+                  results: combinedResults,
+                  status: anyTle ? "tle" : allPassed ? "success" : "failed",
+                  totalRuntime,
+                  allPassed,
+                  logs: [...visibleRes.logs, ...hiddenExec.logs],
+                  errorSummary: anyTle
+                    ? "Time Limit Exceeded on hidden test case."
+                    : allPassed
+                    ? undefined
+                    : `${combinedResults.filter((r) => r.passed).length}/${combinedResults.length} test cases passed.`,
+                };
+              }
+            }
+          }
+        } catch {
+          // If hidden-test server endpoint is unreachable, return visible execution result cleanly
+        }
       }
+
+      return visibleRes;
     }
 
     // 2. Cloud judge execution for compiled & systems languages (C, C++, Java, Rust, Go, etc.)

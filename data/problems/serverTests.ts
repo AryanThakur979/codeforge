@@ -1,3 +1,4 @@
+import "server-only";
 import { IOTestCase } from "./ioSpecs";
 
 /**
@@ -67,7 +68,7 @@ export const SERVER_TEST_SUITES: Record<string, IOTestCase[]> = {
     { id: 101, input: "bcdfg", expectedOutput: "bcdfg", hidden: true, description: "No vowels present" },
     { id: 102, input: "aeiou", expectedOutput: "uoiea", hidden: true, description: "All vowels" },
     { id: 103, input: "A", expectedOutput: "A", hidden: true, description: "Single uppercase vowel" },
-    { id: 104, input: "hEllo wOrld", expectedOutput: "hollO werld", hidden: true, description: "Mixed case vowel preservation" },
+    { id: 104, input: "hEllo wOrld", expectedOutput: "hOllo wErld", hidden: true, description: "Mixed case vowel preservation" },
   ],
   "rotate-array-k-steps": [
     { id: 101, input: "3\n1 2 3\n0", expectedOutput: "1 2 3", hidden: true, description: "Zero rotations" },
@@ -116,7 +117,7 @@ export const SERVER_TEST_SUITES: Record<string, IOTestCase[]> = {
     { id: 101, input: "1\na", expectedOutput: "1 1", hidden: true, description: "Single word group" },
     { id: 102, input: "2\na a", expectedOutput: "1 2", hidden: true, description: "Identical words group together" },
     { id: 103, input: "2\nab cd", expectedOutput: "2 1 1", hidden: true, description: "Different distinct groups" },
-    { id: 104, input: "4\nabc bcd ace xyz", expectedOutput: "2 3 1", hidden: true, description: "Shifted cyclic shifts grouping" },
+    { id: 104, input: "5\neat tea bat tab ate", expectedOutput: "2\n3 2", hidden: true, description: "Two distinct anagram clusters" },
   ],
   "linked-cycle-detection": [
     { id: 101, input: "1\n0", expectedOutput: "true", hidden: true, description: "Single node pointing to itself" },
