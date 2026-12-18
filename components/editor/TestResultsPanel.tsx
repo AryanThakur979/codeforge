@@ -29,6 +29,7 @@ interface TestResultsPanelProps {
   onRetry?: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  lockedRegionError?: boolean;
 }
 
 export function TestResultsPanel({
@@ -39,6 +40,7 @@ export function TestResultsPanel({
   onRetry,
   isCollapsed = false,
   onToggleCollapse,
+  lockedRegionError = false,
 }: TestResultsPanelProps) {
   const [activeTab, setActiveTab] = useState<"tests" | "console">("tests");
   const [selectedCaseIndex, setSelectedCaseIndex] = useState(0);
@@ -263,6 +265,15 @@ export function TestResultsPanel({
         </div>
       </div>
       <div className="flex-1 p-4 overflow-y-auto max-h-[360px]">
+        {lockedRegionError && (
+          <div className="mb-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs font-sans flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <span>
+              This error is in the input/output code. Check your function&apos;s name, return type and parameters match the stub.
+            </span>
+          </div>
+        )}
+
         {/* Compilation Error Block with line jumping and Code Doctor explain */}
         {judgeRes?.compilationError && (
           <div className="mb-4 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 font-mono text-xs text-rose-700 dark:text-rose-300 space-y-3">

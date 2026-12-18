@@ -14,11 +14,19 @@ import {
   toSyncedProgressPayload,
 } from "@/lib/progress/payload";
 import { isLegacySolutionDraft } from "@/lib/draftMigrationHashes";
+import type { Problem } from "@/types/problem";
+import { assembleFullCode, extractSlotFromFullDocument, getStarterParts } from "@/lib/templateModel";
 
-export const DRAFT_KEY_PREFIX = "cf-draft-v2-";
+export const DRAFT_KEY_PREFIX = "cf-draft-v3-";
+export const DRAFT_MODE_KEY_PREFIX = "cf-draft-mode-v3-";
+export const LEGACY_V2_DRAFT_PREFIX = "cf-draft-v2-";
 
 export function getDraftStorageKey(slug: string, language: string): string {
   return `${DRAFT_KEY_PREFIX}${slug}-${language}`;
+}
+
+export function getDraftModeStorageKey(slug: string, language: string): string {
+  return `${DRAFT_MODE_KEY_PREFIX}${slug}-${language}`;
 }
 
 function scrubLegacyDraftMap(
@@ -110,7 +118,7 @@ interface CodeForgeState {
     code: string
   ) => void;
 
-  saveCodeDraft: (slug: string, language: string, code: string) => void;
+  saveCodeDraft: (slug: string, language: string, code: string, mode?: "slot" | "full") => void;
   addTestHistory: (record: TestHistoryRecord) => void;
   recordHintUsage: (slug: string, count: number) => void;
   updatePreferredLanguage: (language: string) => void;
@@ -161,16 +169,54 @@ function persistState(state: CodeForgeState) {
   localProgressStore.save(doc, state.activeUserId);
 }
 
+export interface LoadedDraftResult {
+  fullCode: string;
+  slotCode: string;
+  isFullFileMode: boolean;
+  migrationNote?: string;
+}
+
 /**
- * Returns the saved code draft for a problem and language.
- * Returns empty string ("") if the user explicitly cleared the editor.
- * Returns null ONLY when no draft exists (meaning starter template should be loaded).
+ * Returns the raw saved draft string (slot in v3, or full document in v2/legacy).
+ * Returns empty string ("") if the user explicitly cleared the editor/slot.
+ * Returns null ONLY when no draft exists.
  */
 export function getSavedDraft(
   slug: string,
   language: string,
   storeDrafts?: Record<string, Record<string, string>>
 ): string | null {
+  if (typeof window !== "undefined") {
+    try {
+      const v3Key = getDraftStorageKey(slug, language);
+      const directV3 = localStorage.getItem(v3Key);
+      if (typeof directV3 === "string") {
+        if (!isLegacySolutionDraft(directV3)) {
+          return directV3;
+        }
+        localStorage.removeItem(v3Key);
+      }
+
+      const v2Key = `${LEGACY_V2_DRAFT_PREFIX}${slug}-${language}`;
+      const directV2 = localStorage.getItem(v2Key);
+      if (typeof directV2 === "string") {
+        if (!isLegacySolutionDraft(directV2)) {
+          return directV2;
+        }
+        localStorage.removeItem(v2Key);
+      }
+
+      const legacyKey = `codeforge_draft_${slug}_${language}`;
+      const directLegacy = localStorage.getItem(legacyKey);
+      if (typeof directLegacy === "string") {
+        if (!isLegacySolutionDraft(directLegacy)) {
+          return directLegacy;
+        }
+        localStorage.removeItem(legacyKey);
+      }
+    } catch {}
+  }
+
   if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
     const candidate = storeDrafts[slug][language];
     if (!isLegacySolutionDraft(candidate)) {
@@ -180,27 +226,6 @@ export function getSavedDraft(
 
   if (typeof window !== "undefined") {
     try {
-      const v2Key = getDraftStorageKey(slug, language);
-      const directV2 = localStorage.getItem(v2Key);
-      if (typeof directV2 === "string") {
-        if (!isLegacySolutionDraft(directV2)) {
-          return directV2;
-        }
-        localStorage.removeItem(v2Key);
-      }
-
-      // Migrate legacy v1 direct draft or userCodeDrafts if it contains student's own code (including "")
-      const legacyKey = `codeforge_draft_${slug}_${language}`;
-      const directLegacy = localStorage.getItem(legacyKey);
-      if (typeof directLegacy === "string") {
-        if (isLegacySolutionDraft(directLegacy)) {
-          localStorage.removeItem(legacyKey);
-          return null;
-        }
-        localStorage.setItem(v2Key, directLegacy);
-        return directLegacy;
-      }
-
       const raw = localStorage.getItem(GUEST_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -209,17 +234,129 @@ export function getSavedDraft(
           typeof parsed.userCodeDrafts[slug][language] === "string"
         ) {
           const bundled = parsed.userCodeDrafts[slug][language];
-          if (isLegacySolutionDraft(bundled)) {
-            return null;
+          if (!isLegacySolutionDraft(bundled)) {
+            return bundled;
           }
-          localStorage.setItem(v2Key, bundled);
-          return bundled;
         }
       }
     } catch {}
   }
 
   return null;
+}
+
+/**
+ * Resolves a problem+language draft into `head + slot + tail` (v3 slot mode),
+ * migrates compatible v2/v1 full-file drafts by extracting `slot`,
+ * or preserves custom unparseable full-file drafts in unlocked mode with a note.
+ */
+export function loadResolvedDraft(
+  problem: Problem,
+  language: string,
+  storeDrafts?: Record<string, Record<string, string>>,
+  globalEditFullFile: boolean = false
+): LoadedDraftResult {
+  const parts = getStarterParts(problem, language);
+  const slug = problem.slug;
+
+  if (typeof window !== "undefined") {
+    try {
+      const v3Key = getDraftStorageKey(slug, language);
+      const v3ModeKey = getDraftModeStorageKey(slug, language);
+      const directV3 = localStorage.getItem(v3Key);
+      const savedMode = localStorage.getItem(v3ModeKey);
+
+      if (typeof directV3 === "string") {
+        if (isLegacySolutionDraft(directV3)) {
+          localStorage.removeItem(v3Key);
+          localStorage.removeItem(v3ModeKey);
+        } else if (savedMode === "full" && parts.hasLockableRegions) {
+          const maybeSlot = extractSlotFromFullDocument(directV3, parts);
+          return {
+            fullCode: directV3,
+            slotCode: maybeSlot ?? directV3,
+            isFullFileMode: true,
+          };
+        } else {
+          // v3 slot mode: rebuild head + slot + tail cleanly (even when slot === "")
+          return {
+            fullCode: assembleFullCode(parts.head, directV3, parts.tail),
+            slotCode: directV3,
+            isFullFileMode: parts.hasLockableRegions ? globalEditFullFile : false,
+          };
+        }
+      }
+
+      // Check legacy sources (v2 -> storeDrafts -> codeforge_draft_ -> bundled userCodeDrafts)
+      const candidates: Array<{ raw: string; sourceKey?: string }> = [];
+      const v2Key = `${LEGACY_V2_DRAFT_PREFIX}${slug}-${language}`;
+      const directV2 = localStorage.getItem(v2Key);
+      if (typeof directV2 === "string") candidates.push({ raw: directV2, sourceKey: v2Key });
+      if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
+        candidates.push({ raw: storeDrafts[slug][language] });
+      }
+      const v1Key = `codeforge_draft_${slug}_${language}`;
+      const directV1 = localStorage.getItem(v1Key);
+      if (typeof directV1 === "string") candidates.push({ raw: directV1, sourceKey: v1Key });
+
+      const bundleRaw = localStorage.getItem(GUEST_STORAGE_KEY);
+      if (bundleRaw) {
+        const parsed = JSON.parse(bundleRaw);
+        const bundled = parsed?.userCodeDrafts?.[slug]?.[language];
+        if (typeof bundled === "string") candidates.push({ raw: bundled });
+      }
+
+      for (const item of candidates) {
+        if (isLegacySolutionDraft(item.raw)) {
+          if (item.sourceKey) localStorage.removeItem(item.sourceKey);
+          continue;
+        }
+        if (item.raw === "") {
+          localStorage.setItem(v3Key, "");
+          localStorage.removeItem(v3ModeKey);
+          return {
+            fullCode: assembleFullCode(parts.head, "", parts.tail),
+            slotCode: "",
+            isFullFileMode: parts.hasLockableRegions ? globalEditFullFile : false,
+          };
+        }
+        if (!parts.hasLockableRegions) {
+          localStorage.setItem(v3Key, item.raw);
+          return {
+            fullCode: item.raw,
+            slotCode: item.raw,
+            isFullFileMode: false,
+          };
+        }
+        const extracted = extractSlotFromFullDocument(item.raw, parts);
+        if (extracted !== null) {
+          localStorage.setItem(v3Key, extracted);
+          localStorage.removeItem(v3ModeKey);
+          return {
+            fullCode: assembleFullCode(parts.head, extracted, parts.tail),
+            slotCode: extracted,
+            isFullFileMode: globalEditFullFile,
+          };
+        }
+        // Unparseable custom full-file draft: preserve intact in unlocked mode + inform student
+        localStorage.setItem(v3Key, item.raw);
+        localStorage.setItem(v3ModeKey, "full");
+        return {
+          fullCode: item.raw,
+          slotCode: item.raw,
+          isFullFileMode: true,
+          migrationNote:
+            "Previous custom full-file draft preserved in unlocked 'Edit full file' mode so none of your code was lost.",
+        };
+      }
+    } catch {}
+  }
+
+  return {
+    fullCode: parts.fullCode,
+    slotCode: parts.slot,
+    isFullFileMode: parts.hasLockableRegions ? globalEditFullFile : false,
+  };
 }
 
 export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
@@ -485,7 +622,7 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
     persistState(get());
   },
 
-  saveCodeDraft: (slug, language, code) => {
+  saveCodeDraft: (slug, language, code, mode = "slot") => {
     const drafts = { ...get().userCodeDrafts };
     if (!drafts[slug]) drafts[slug] = {};
     drafts[slug][language] = code;
@@ -494,6 +631,12 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
     persistState(get());
     try {
       localStorage.setItem(getDraftStorageKey(slug, language), code);
+      const modeKey = getDraftModeStorageKey(slug, language);
+      if (mode === "full") {
+        localStorage.setItem(modeKey, "full");
+      } else {
+        localStorage.removeItem(modeKey);
+      }
     } catch {}
   },
 
@@ -600,6 +743,8 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
           if (
             k &&
             (k.startsWith(DRAFT_KEY_PREFIX) ||
+              k.startsWith(DRAFT_MODE_KEY_PREFIX) ||
+              k.startsWith(LEGACY_V2_DRAFT_PREFIX) ||
               k.startsWith("codeforge_draft_") ||
               k.startsWith("codeforge_ai_hints_") ||
               k.startsWith("codeforge_scratchpad_") ||

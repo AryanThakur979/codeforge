@@ -25,6 +25,7 @@ export interface LanguageConfig {
   memoryLimit: number; // in KB
   enabled: boolean;
   isBrowserExecution?: boolean;
+  supportsStructuredIo?: boolean;
   badge: string;
   extension: string;
 }
@@ -658,7 +659,19 @@ LANGUAGES_MAP["ts"] = LANGUAGES_MAP["typescript"];
 LANGUAGES_MAP["cs"] = LANGUAGES_MAP["csharp"];
 LANGUAGES_MAP["rs"] = LANGUAGES_MAP["rust"];
 
-export const ENABLED_LANGUAGES: LanguageConfig[] = ALL_CANDIDATE_LANGUAGES.filter((l) => l.enabled);
+export const ENABLED_LANGUAGES: LanguageConfig[] = ALL_CANDIDATE_LANGUAGES.map((l) => ({
+  ...l,
+  supportsStructuredIo: l.tier <= 2,
+})).filter((l) => l.enabled);
+
+for (const cfg of ENABLED_LANGUAGES) {
+  LANGUAGES_MAP[cfg.key] = cfg;
+}
+LANGUAGES_MAP["python"] = LANGUAGES_MAP["python3"];
+LANGUAGES_MAP["js"] = LANGUAGES_MAP["javascript"];
+LANGUAGES_MAP["ts"] = LANGUAGES_MAP["typescript"];
+LANGUAGES_MAP["cs"] = LANGUAGES_MAP["csharp"];
+LANGUAGES_MAP["rs"] = LANGUAGES_MAP["rust"];
 export const TIER1_LANGUAGES: LanguageConfig[] = ENABLED_LANGUAGES.filter((l) => l.tier === 1);
 export const TIER2_LANGUAGES: LanguageConfig[] = ENABLED_LANGUAGES.filter((l) => l.tier === 2);
 export const TIER3_LANGUAGES: LanguageConfig[] = ENABLED_LANGUAGES.filter((l) => l.tier === 3);

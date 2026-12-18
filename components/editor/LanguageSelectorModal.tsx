@@ -95,19 +95,21 @@ export function LanguageSelectorModal({
       (selectedLanguage === "ts" && lang.key === "typescript");
 
     const isLockedWithoutIo = !hasIoSpec && !lang.isBrowserExecution;
+    const isUnsupportedStructured = hasIoSpec && lang.supportsStructuredIo === false;
+    const isDisabled = isLockedWithoutIo || isUnsupportedStructured;
 
     return (
       <button
         key={lang.key}
         type="button"
-        disabled={isLockedWithoutIo}
+        disabled={isDisabled}
         onClick={() => {
-          if (isLockedWithoutIo) return;
+          if (isDisabled) return;
           onSelectLanguage(lang.key);
           onClose();
         }}
         className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-mono text-left transition-all ${
-          isLockedWithoutIo
+          isDisabled
             ? "opacity-40 cursor-not-allowed bg-surface-secondary/20 border border-transparent"
             : isSelected
             ? "bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/40 font-bold"
@@ -120,7 +122,11 @@ export function LanguageSelectorModal({
               {lang.label}
             </span>
             <span className="text-[10px] text-slate-500 dark:text-gray-400 truncate">
-              {isLockedWithoutIo ? "Standard IO spec needed" : lang.version}
+              {isLockedWithoutIo
+                ? "Standard IO spec needed"
+                : isUnsupportedStructured
+                ? "Experimental language disabled for stub mode"
+                : lang.version}
             </span>
           </div>
         </div>
@@ -129,6 +135,10 @@ export function LanguageSelectorModal({
           {isLockedWithoutIo ? (
             <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-500/10 text-slate-500 border border-slate-500/20">
               JS / Py Only
+            </span>
+          ) : isUnsupportedStructured ? (
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-500/10 text-slate-500 border border-slate-500/20">
+              Disabled
             </span>
           ) : lang.isBrowserExecution ? (
             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-forge-cyan/15 text-forge-cyan border border-forge-cyan/30">

@@ -418,4 +418,41 @@ body::before {
   }
 }
 
+/* CodeMirror read-only I/O boilerplate fold chip & locked line subtle styling */
+.cm-io-fold-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  margin: 1px 0;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  background-color: var(--surface-secondary);
+  color: var(--text-muted);
+  border: 1px dashed var(--surface-border);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.cm-io-fold-chip:hover,
+.cm-io-fold-chip:focus-visible {
+  color: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+  background-color: var(--surface-highlight);
+}
+
+.cm-locked-io-line {
+  background-color: rgba(148, 163, 184, 0.08);
+  opacity: 0.78;
+}
+
+.dark .cm-locked-io-line {
+  background-color: rgba(255, 255, 255, 0.03);
+  opacity: 0.76;
+}
+
+
 

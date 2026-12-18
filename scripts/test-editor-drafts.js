@@ -41,28 +41,53 @@ function loadTs(relPath) {
     },
   }).outputText;
   const mod = { exports: {} };
-  new Function("require", "module", "exports", js)(require, mod, mod.exports);
+  const customRequire = (id) => {
+    if (id === "server-only") return {};
+    if (id.startsWith("@/")) {
+      const t = id.slice(2);
+      if (t.endsWith(".json")) return require(path.join(process.cwd(), t));
+      for (const c of [t + ".ts", t + "/index.ts"]) {
+        if (fs.existsSync(path.join(process.cwd(), c))) return loadTs(c);
+      }
+    }
+    if (id.startsWith("./") || id.startsWith("../")) {
+      const joined = path.join(path.dirname(relPath), id);
+      if (joined.endsWith(".json")) return require(path.join(process.cwd(), joined));
+      for (const c of [joined + ".ts", joined + "/index.ts"]) {
+        if (fs.existsSync(path.join(process.cwd(), c))) return loadTs(c);
+      }
+    }
+    return require(id);
+  };
+  new Function("require", "module", "exports", js)(customRequire, mod, mod.exports);
   return mod.exports;
 }
 
 const { isLegacySolutionDraft } = loadTs("lib/draftMigrationHashes.ts");
+const {
+  getStarterParts,
+  assembleFullCode,
+  extractSlotFromFullDocument,
+  computeLockedBoundaries,
+  isErrorInLockedRegion,
+} = loadTs("lib/templateModel.ts");
+const { premierProblems } = loadTs("data/problems/index.ts");
 
 function getSavedDraft(slug, language, storeDrafts) {
-  // 1. Check in-memory store
-  if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
-    const candidate = storeDrafts[slug][language];
-    if (!isLegacySolutionDraft(candidate)) {
-      return candidate;
-    }
-  }
-
-  // 2. Check localStorage in browser (cf-draft-v2 first, then legacy migration)
   if (typeof window !== "undefined") {
     try {
+      const v3Key = `cf-draft-v3-${slug}-${language}`;
+      const directV3 = localStorage.getItem(v3Key);
+      if (typeof directV3 === "string") {
+        if (!isLegacySolutionDraft(directV3)) return directV3;
+        localStorage.removeItem(v3Key);
+      }
+
       const v2Key = `cf-draft-v2-${slug}-${language}`;
       const directV2 = localStorage.getItem(v2Key);
       if (typeof directV2 === "string") {
         if (!isLegacySolutionDraft(directV2)) {
+          localStorage.setItem(v3Key, directV2);
           return directV2;
         }
         localStorage.removeItem(v2Key);
@@ -75,7 +100,7 @@ function getSavedDraft(slug, language, storeDrafts) {
           localStorage.removeItem(legacyKey);
           return null;
         }
-        localStorage.setItem(v2Key, directLegacy);
+        localStorage.setItem(v3Key, directLegacy);
         return directLegacy;
       }
 
@@ -87,14 +112,17 @@ function getSavedDraft(slug, language, storeDrafts) {
           typeof parsed.userCodeDrafts[slug][language] === "string"
         ) {
           const bundled = parsed.userCodeDrafts[slug][language];
-          if (isLegacySolutionDraft(bundled)) {
-            return null;
-          }
-          localStorage.setItem(v2Key, bundled);
+          if (isLegacySolutionDraft(bundled)) return null;
+          localStorage.setItem(v3Key, bundled);
           return bundled;
         }
       }
     } catch {}
+  }
+
+  if (storeDrafts?.[slug] && typeof storeDrafts[slug][language] === "string") {
+    const candidate = storeDrafts[slug][language];
+    if (!isLegacySolutionDraft(candidate)) return candidate;
   }
 
   return null;
@@ -112,7 +140,7 @@ function saveCodeDraft(slug, language, code, userCodeDrafts) {
       userCodeDrafts,
     })
   );
-  localStorage.setItem(`cf-draft-v2-${slug}-${language}`, code);
+  localStorage.setItem(`cf-draft-v3-${slug}-${language}`, code);
 }
 
 const STARTER_CODE = "def twoSum(nums, target):\n    pass";
@@ -257,14 +285,151 @@ int main() {
   assert.strictEqual(
     getSavedDraft(slug, "java", {}),
     customStudentCode,
-    "Student custom draft must be preserved and migrated to cf-draft-v2"
+    "Student custom draft must be preserved and migrated to cf-draft-v3"
   );
   assert.strictEqual(
-    localStorage.getItem(`cf-draft-v2-${slug}-java`),
+    localStorage.getItem(`cf-draft-v3-${slug}-java`),
     customStudentCode,
-    "Migrated draft must be written under cf-draft-v2 key"
+    "Migrated draft must be written under cf-draft-v3 key"
   );
-  console.log("✓ Test 6 Passed: Legacy solution starters discarded cleanly while student custom code migrates to cf-draft-v2");
+  console.log("✓ Test 6 Passed: Legacy solution starters discarded cleanly while student custom code migrates to cf-draft-v3");
 }
 
-console.log("\n🎉 ALL 6 EDITOR TESTS PASSED SUCCESSFULLY!\n");
+// Test 7: Three-part template assembly, boundary locking, and empty slot preservation
+{
+  const twoSumProb = premierProblems.find((p) => p.slug === "target-pair-sum");
+  assert(twoSumProb, "target-pair-sum must exist");
+  for (const lang of ["python3", "javascript", "cpp", "java", "go", "rust"]) {
+    const parts = getStarterParts(twoSumProb, lang);
+    assert(parts.hasLockableRegions, `${lang} must have lockable head/tail`);
+    assert(parts.head.length > 0 && parts.tail.length > 0, `${lang} must have non-empty head and tail`);
+    assert.strictEqual(assembleFullCode(parts.head, parts.slot, parts.tail), parts.fullCode);
+
+    // Clearing only the slot (Ctrl+A + Delete behavior) keeps head & tail intact and valid bounds
+    const emptyDoc = assembleFullCode(parts.head, "", parts.tail);
+    const bounds = computeLockedBoundaries(emptyDoc, parts, false);
+    assert(bounds.isLocked, `${lang} empty slot document must keep locked boundaries`);
+    assert.strictEqual(bounds.slotFrom, bounds.slotTo, `${lang} empty slot must span 0 editable chars`);
+    assert.strictEqual(extractSlotFromFullDocument(emptyDoc, parts), "", `${lang} empty slot must extract cleanly as ""`);
+  }
+  console.log("✓ Test 7 Passed: Three-part assembly, locked boundaries, and cleared-slot rebuild verified");
+}
+
+// Test 8: Full-file draft extraction vs custom unparseable draft unlocked fallback
+{
+  const twoSumProb = premierProblems.find((p) => p.slug === "target-pair-sum");
+  const cppParts = getStarterParts(twoSumProb, "cpp");
+  const studentSlot = `vector<int> solve(const vector<int>& nums, int target) {\n    return {0, 1};\n}`;
+  const fullWithStudentCode = assembleFullCode(cppParts.head, studentSlot, cppParts.tail);
+  assert.strictEqual(extractSlotFromFullDocument(fullWithStudentCode, cppParts), studentSlot);
+
+  const customFullFile = `#include <bits/stdc++.h>\nint main() { return 0; }`;
+  assert.strictEqual(extractSlotFromFullDocument(customFullFile, cppParts), null);
+  console.log("✓ Test 8 Passed: Full-file drafts extract cleanly into slot when wrapped or fall back to unlocked full mode");
+}
+
+// Test 9: Locked region compiler/runtime error detector catches errors in head/tail
+{
+  const twoSumProb = premierProblems.find((p) => p.slug === "target-pair-sum");
+  const cppParts = getStarterParts(twoSumProb, "cpp");
+  const doc = cppParts.fullCode;
+  const totalLines = doc.split("\n").length;
+
+  const tailErrRes = {
+    results: [],
+    status: "error",
+    totalRuntime: 0,
+    allPassed: false,
+    logs: [],
+    judgeResponse: {
+      verdict: "Compilation Error",
+      allPassed: false,
+      totalRuntimeMs: 0,
+      results: [],
+      mode: "run",
+      compilationError: {
+        rawMessage: `solution.cpp:${totalLines - 3}:5: error: too few arguments to function 'solve'`,
+        errors: [{ line: totalLines - 3, column: 5, message: "error: too few arguments" }],
+      },
+    },
+  };
+  assert.strictEqual(isErrorInLockedRegion(tailErrRes, doc, cppParts, false), true);
+  assert.strictEqual(isErrorInLockedRegion(tailErrRes, doc, cppParts, true), false);
+  console.log("✓ Test 9 Passed: Locked I/O error detector highlights compiler/caller mismatches accurately");
+}
+
+// Test 10: Real CodeMirror 6 EditorState transactionFilter (locked head/tail, Ctrl+A + Delete clears slot only, long solution)
+{
+  const { EditorState, Transaction } = require("@codemirror/state");
+  const { history, undo, isolateHistory } = require("@codemirror/commands");
+  const twoSumProb = premierProblems.find((p) => p.slug === "target-pair-sum");
+  const pyParts = getStarterParts(twoSumProb, "python3");
+  const headLen = pyParts.head.length;
+  const tailLen = pyParts.tail.length;
+
+  const filterExt = EditorState.transactionFilter.of((tr) => {
+    if (!tr.docChanged) return tr;
+    const prevLen = tr.startState.doc.length;
+    const slotFrom = headLen;
+    const slotTo = prevLen - tailLen;
+    let count = 0, sFrom = 0, sTo = 0, sIns = "", touchesLocked = false;
+    tr.changes.iterChanges((fromA, toA, _fB, _tB, ins) => {
+      count++; sFrom = fromA; sTo = toA; sIns = ins.toString();
+      if (fromA < slotFrom || toA > slotTo) touchesLocked = true;
+    });
+    if (!touchesLocked) return tr;
+    if (count === 1 && sFrom === 0 && sTo === prevLen) {
+      const anns = [];
+      const ue = tr.annotation(Transaction.userEvent);
+      if (ue) anns.push(Transaction.userEvent.of(ue));
+      const iso = tr.annotation(isolateHistory);
+      if (iso) anns.push(isolateHistory.of(iso));
+      return {
+        changes: { from: slotFrom, to: slotTo, insert: sIns },
+        selection: { anchor: slotFrom + sIns.length },
+        annotations: anns,
+      };
+    }
+    return [];
+  });
+
+  let state = EditorState.create({
+    doc: pyParts.fullCode,
+    extensions: [history(), filterExt],
+  });
+
+  // 1) Try typing into locked head (pos 2) -> must be rejected
+  state = state.update({ changes: { from: 2, to: 2, insert: "X" }, annotations: Transaction.userEvent.of("input.type") }).state;
+  assert.strictEqual(state.doc.toString(), pyParts.fullCode, "Edit inside head must be blocked");
+
+  // 2) Try deleting into locked tail -> must be rejected
+  const tailPos = state.doc.length - 5;
+  state = state.update({ changes: { from: tailPos, to: tailPos + 1, insert: "" }, annotations: Transaction.userEvent.of("delete.forward") }).state;
+  assert.strictEqual(state.doc.toString(), pyParts.fullCode, "Edit inside tail must be blocked");
+
+  // 3) Insert a 50-line solution inside the slot -> allowed and head/tail untouched
+  const longLines = "def compute_answer(nums: list[int], target: int) -> list[int]:\n" +
+    Array.from({ length: 48 }, (_, i) => `    v${i} = ${i}`).join("\n") +
+    "\n    return []";
+  state = state.update({
+    changes: { from: headLen, to: state.doc.length - tailLen, insert: longLines },
+    annotations: Transaction.userEvent.of("input.paste"),
+  }).state;
+  assert.strictEqual(state.doc.toString(), pyParts.head + longLines + pyParts.tail, "Long solution inside slot must succeed");
+
+  // 4) Ctrl+A then Delete (changes: from 0 to doc.length, insert "") -> clears ONLY the slot!
+  state = state.update({
+    changes: { from: 0, to: state.doc.length, insert: "" },
+    annotations: [Transaction.userEvent.of("delete.selection"), isolateHistory.of("full")],
+  }).state;
+  assert.strictEqual(state.doc.toString(), pyParts.head + "" + pyParts.tail, "Ctrl+A + Delete must clear ONLY slot and keep head+tail intact");
+
+  // 5) Undo after Ctrl+A + Delete restores the slot solution intact
+  let undone = false;
+  undo({ state, dispatch: (tr) => { state = state.update(tr).state; undone = true; } });
+  assert(undone && state.doc.toString().includes("v47 = 47"), "Undo after clearing slot must restore previous slot content");
+
+  console.log("✓ Test 10 Passed: Real CodeMirror 6 transactionFilter blocks head/tail edits, clears only slot on Ctrl+A+Delete, supports long code & undo");
+}
+
+console.log("\n🎉 ALL 10 EDITOR TESTS PASSED SUCCESSFULLY!\n");

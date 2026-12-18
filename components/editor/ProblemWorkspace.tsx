@@ -22,6 +22,10 @@ import {
   Loader2,
   Code2,
   AlertTriangle,
+  Lock,
+  Unlock,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { getProblemBySlug, problems } from "@/data/problems";
 import { DifficultyBadge } from "@/components/problems/DifficultyBadge";
@@ -30,14 +34,20 @@ import { TestResultsPanel } from "@/components/editor/TestResultsPanel";
 import { MobileToolbar } from "@/components/editor/MobileToolbar";
 import { CelebrationOverlay } from "@/components/editor/CelebrationOverlay";
 import { AIHintPanel } from "@/components/editor/AIHintPanel";
-import { useCodeForgeStore, getSavedDraft } from "@/store/useCodeForgeStore";
+import { useCodeForgeStore, loadResolvedDraft } from "@/store/useCodeForgeStore";
 import { jsRunner } from "@/lib/runners/javascriptRunner";
 import { tsRunner } from "@/lib/runners/typescriptRunner";
 import { pythonRunner, PyodideStatus } from "@/lib/runners/pythonRunner";
 import { judge0Runner } from "@/lib/runners/judge0Runner";
 import { RunnerResponse, TestCaseInput } from "@/lib/runners/types";
 import { LEETCODE_LANGUAGES, SupportedLanguage } from "@/types/problem";
-import { getStarterCode } from "@/lib/codeTemplates";
+import {
+  assembleFullCode,
+  computeLockedBoundaries,
+  extractSlotFromFullDocument,
+  getStarterParts,
+  isErrorInLockedRegion,
+} from "@/lib/templateModel";
 import { LanguageSelectorModal } from "@/components/editor/LanguageSelectorModal";
 import { LANGUAGES_MAP, getLanguageConfig } from "@/lib/runners/languages.config";
 import { PROBLEM_IO_SPECS } from "@/data/problems/ioSpecs";
@@ -80,19 +90,29 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
     setHydrated,
   } = useCodeForgeStore();
 
+  const hasIoSpec = Boolean(problem && PROBLEM_IO_SPECS[problem.slug]);
+
   // Local component states
   const [language, setLanguage] = useState<SupportedLanguage>(() => {
-    if (mockTestConfig?.initialLanguage && LANGUAGES_MAP[mockTestConfig.initialLanguage]?.enabled) {
+    const isAllowedOnProblem = (k: string) => {
+      const cfg = LANGUAGES_MAP[k];
+      if (!cfg || !cfg.enabled) return false;
+      if (hasIoSpec && cfg.supportsStructuredIo === false) return false;
+      if (!hasIoSpec && !cfg.isBrowserExecution && k !== "python") return false;
+      return true;
+    };
+
+    if (mockTestConfig?.initialLanguage && isAllowedOnProblem(mockTestConfig.initialLanguage)) {
       return mockTestConfig.initialLanguage;
     }
     if (typeof window !== "undefined") {
       try {
         const savedPerProblem = localStorage.getItem(`codeforge_lang_${slug}`);
-        if (savedPerProblem && LANGUAGES_MAP[savedPerProblem]?.enabled) {
+        if (savedPerProblem && isAllowedOnProblem(savedPerProblem)) {
           return savedPerProblem;
         }
         const savedGlobal = localStorage.getItem("codeforge_last_language");
-        if (savedGlobal && LANGUAGES_MAP[savedGlobal]?.enabled) {
+        if (savedGlobal && isAllowedOnProblem(savedGlobal)) {
           return savedGlobal;
         }
       } catch {}
@@ -101,16 +121,41 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
   });
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
 
-  // Initialize code with saved draft (even if empty string "") or starter template
+  const [showIoCode, setShowIoCode] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        return localStorage.getItem("cf-editor-show-io-v1") === "true";
+      } catch {}
+    }
+    return false;
+  });
+
+  const [globalEditFullFile, setGlobalEditFullFile] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        return localStorage.getItem("cf-editor-edit-full-v1") === "true";
+      } catch {}
+    }
+    return false;
+  });
+
+  const [editFullFile, setEditFullFile] = useState<boolean>(() => globalEditFullFile);
+  const [migrationNote, setMigrationNote] = useState<string | null>(null);
+  const [lockedBlockNotice, setLockedBlockNotice] = useState<boolean>(false);
+  const lockedNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const starterParts = useMemo(
+    () => (problem ? getStarterParts(problem, language) : null),
+    [problem, language]
+  );
+
+  // Initialize code with saved v3 slot draft (even if empty "") or migrated draft
   const [code, setCode] = useState<string>(() => {
     if (typeof window !== "undefined" && problem) {
-      const initialDraft = getSavedDraft(problem.slug, language);
-      if (typeof initialDraft === "string") {
-        return initialDraft;
-      }
-      return getStarterCode(problem, language);
+      const resolved = loadResolvedDraft(problem, language, undefined, globalEditFullFile);
+      return resolved.fullCode;
     }
-    return problem ? getStarterCode(problem, language) : "";
+    return problem ? getStarterParts(problem, language).fullCode : "";
   });
 
   // Track currently loaded problem slug + language to prevent overwriting code on re-renders
@@ -318,8 +363,9 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
   const minEditorHeight = 220;
   const minResultsHeight = 80;
   const customInputOffset = showCustomInput ? 80 : 0;
+  const ioBarOffset = starterParts?.hasLockableRegions ? 36 : 0;
   const scratchpadOffset = drawerState.isCollapsed ? 40 : effectiveDrawerHeight;
-  const fixedBarsOffset = 110 + customInputOffset + scratchpadOffset;
+  const fixedBarsOffset = 110 + ioBarOffset + customInputOffset + scratchpadOffset;
   const maxResultsHeight = Math.max(
     minResultsHeight,
     Math.min(
@@ -409,7 +455,27 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
     setHydrated();
   }, [setHydrated]);
 
-  const hasIoSpec = Boolean(problem && PROBLEM_IO_SPECS[problem.slug]);
+  const lockedBounds = useMemo(() => {
+    if (!starterParts) {
+      return {
+        isLocked: false,
+        headLen: 0,
+        tailLen: 0,
+        slotFrom: 0,
+        slotTo: code.length,
+        headLineCount: 0,
+        tailLineCount: 0,
+        totalLines: 1,
+      };
+    }
+    return computeLockedBoundaries(code, starterParts, editFullFile);
+  }, [code, starterParts, editFullFile]);
+
+  const studentSlotCode = useMemo(() => {
+    if (!starterParts || !starterParts.hasLockableRegions) return code;
+    const extracted = extractSlotFromFullDocument(code, starterParts);
+    return extracted !== null ? extracted : code;
+  }, [code, starterParts]);
 
   const handleSelectLanguage = (newLang: string) => {
     if (!problem) return;
@@ -428,8 +494,22 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
       return;
     }
 
-    // Save current language draft before switching (even if empty string "")
-    saveCodeDraft(problem.slug, language, code);
+    if (hasIoSpec && LANGUAGES_MAP[newLang]?.supportsStructuredIo === false) {
+      alert(
+        (LANGUAGES_MAP[newLang]?.label || newLang) +
+          " is experimental and not enabled for structured stub problems yet."
+      );
+      return;
+    }
+
+    // Save current language draft cleanly (slot-only in locked mode, full file in Edit full file mode)
+    if (lockedBounds.isLocked) {
+      saveCodeDraft(problem.slug, language, studentSlotCode, "slot");
+    } else if (editFullFile && starterParts?.hasLockableRegions) {
+      saveCodeDraft(problem.slug, language, code, "full");
+    } else {
+      saveCodeDraft(problem.slug, language, code, "slot");
+    }
 
     setLanguage(newLang);
     try {
@@ -439,13 +519,15 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
 
     const newKey = `${problem.slug}_${newLang}`;
     loadedProblemLangRef.current = newKey;
-    const savedDraft = getSavedDraft(problem.slug, newLang, userCodeDrafts);
-    if (typeof savedDraft === "string") {
-      setCode(savedDraft);
-    } else {
-      setCode(getStarterCode(problem, newLang));
-    }
+    const resolved = loadResolvedDraft(problem, newLang, userCodeDrafts, globalEditFullFile);
+    setCode(resolved.fullCode);
+    setEditFullFile(resolved.isFullFileMode);
+    setMigrationNote(resolved.migrationNote || null);
     setResults(null);
+    const nextParts = getStarterParts(problem, newLang);
+    requestAnimationFrame(() => {
+      editorRef.current?.focusSlot(nextParts.cursorOffsetInSlot);
+    });
   };
 
   // Pyodide status listener
@@ -475,17 +557,15 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
       if (isInitialHydrationSync) {
         hasHydratedSyncRef.current = true;
       }
-      const savedDraft = getSavedDraft(problem.slug, language, userCodeDrafts);
-      if (typeof savedDraft === "string") {
-        setCode(savedDraft);
-      } else {
-        setCode(getStarterCode(problem, language));
-      }
+      const resolved = loadResolvedDraft(problem, language, userCodeDrafts, globalEditFullFile);
+      setCode(resolved.fullCode);
+      setEditFullFile(resolved.isFullFileMode);
+      setMigrationNote(resolved.migrationNote || null);
       if (isKeyChange) {
         setResults(null);
       }
     }
-  }, [problem, language, isHydrated, userCodeDrafts]);
+  }, [problem, language, isHydrated, userCodeDrafts, globalEditFullFile]);
 
   const nextSlug = useMemo(() => {
     if (!problem) return undefined;
@@ -534,19 +614,109 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
 
   const handleCodeChange = (newCode: string) => {
     setCode(newCode);
-    saveCodeDraft(problem.slug, language, newCode);
+    if (starterParts?.hasLockableRegions && !editFullFile) {
+      const slotOnly = extractSlotFromFullDocument(newCode, starterParts);
+      if (slotOnly !== null) {
+        saveCodeDraft(problem.slug, language, slotOnly, "slot");
+        return;
+      }
+    }
+    saveCodeDraft(
+      problem.slug,
+      language,
+      newCode,
+      editFullFile && starterParts?.hasLockableRegions ? "full" : "slot"
+    );
+  };
+
+  const handleLockedEditBlocked = () => {
+    setLockedBlockNotice(true);
+    if (lockedNoticeTimerRef.current) {
+      clearTimeout(lockedNoticeTimerRef.current);
+    }
+    lockedNoticeTimerRef.current = setTimeout(() => {
+      setLockedBlockNotice(false);
+    }, 2600);
+  };
+
+  const handleToggleShowIo = () => {
+    setShowIoCode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("cf-editor-show-io-v1", next ? "true" : "false");
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleToggleEditFullFile = () => {
+    if (!starterParts?.hasLockableRegions) return;
+    if (!editFullFile) {
+      try {
+        const warned = localStorage.getItem("cf-editor-full-warned-v1") === "1";
+        if (!warned) {
+          const ok = window.confirm(
+            "You are editing the input and output code. The judge expects the exact input format given in the problem."
+          );
+          if (!ok) return;
+          localStorage.setItem("cf-editor-full-warned-v1", "1");
+        }
+        localStorage.setItem("cf-editor-edit-full-v1", "true");
+      } catch {}
+      setGlobalEditFullFile(true);
+      setEditFullFile(true);
+      saveCodeDraft(problem.slug, language, code, "full");
+      return;
+    }
+
+    // Returning from Edit full file -> locked slot mode
+    const extracted = extractSlotFromFullDocument(code, starterParts);
+    if (extracted !== null) {
+      try {
+        localStorage.setItem("cf-editor-edit-full-v1", "false");
+      } catch {}
+      setGlobalEditFullFile(false);
+      setEditFullFile(false);
+      setMigrationNote(null);
+      setCode(assembleFullCode(starterParts.head, extracted, starterParts.tail));
+      saveCodeDraft(problem.slug, language, extracted, "slot");
+      return;
+    }
+
+    const revertOk = window.confirm(
+      "Your input/output boilerplate was modified. Restore the standard input/output template so only your solution slot stays editable?"
+    );
+    if (!revertOk) return;
+
+    try {
+      localStorage.setItem("cf-editor-edit-full-v1", "false");
+    } catch {}
+    setGlobalEditFullFile(false);
+    setEditFullFile(false);
+    setMigrationNote(null);
+    setCode(starterParts.fullCode);
+    saveCodeDraft(problem.slug, language, starterParts.slot, "slot");
   };
 
   const handleResetCode = () => {
-    if (code.trim().length > 0) {
+    const editableContent = lockedBounds.isLocked ? studentSlotCode : code;
+    if (editableContent.trim().length > 0) {
       if (!window.confirm("Reset your solution to the original starter template?")) {
         return;
       }
     }
-    const initialCode = getStarterCode(problem, language);
-    setCode(initialCode);
-    saveCodeDraft(problem.slug, language, initialCode);
+    const parts = starterParts || getStarterParts(problem, language);
+    setCode(parts.fullCode);
+    setMigrationNote(null);
+    if (editFullFile && parts.hasLockableRegions) {
+      saveCodeDraft(problem.slug, language, parts.fullCode, "full");
+    } else {
+      saveCodeDraft(problem.slug, language, parts.slot, "slot");
+    }
     setResults(null);
+    requestAnimationFrame(() => {
+      editorRef.current?.focusSlot(parts.cursorOffsetInSlot);
+    });
   };
 
   const runWithLanguage = async (
@@ -721,7 +891,8 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
   };
 
   const handleRunSampleTests = async () => {
-    if (!code.trim()) {
+    const editableContent = lockedBounds.isLocked ? studentSlotCode : code;
+    if (!editableContent.trim()) {
       setMobileTab("results");
       updateResultsState({ isCollapsed: false });
       setIsShakingResults(true);
@@ -771,7 +942,8 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
   };
 
   const handleSubmit = async () => {
-    if (!code.trim()) {
+    const editableContent = lockedBounds.isLocked ? studentSlotCode : code;
+    if (!editableContent.trim()) {
       setMobileTab("results");
       updateResultsState({ isCollapsed: false });
       setIsShakingResults(true);
@@ -876,6 +1048,14 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
         };
       });
   }, [results, problem.testCases]);
+
+  const hasLockedRegionError = useMemo(
+    () =>
+      starterParts
+        ? isErrorInLockedRegion(results, code, starterParts, editFullFile)
+        : false,
+    [results, code, starterParts, editFullFile]
+  );
 
   const isSolved = Boolean(solvedProblems[problem.slug]);
   const currentLangConfig = LANGUAGES_MAP[language] || LANGUAGES_MAP["python3"];
@@ -1052,7 +1232,7 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
           {leftTab === "hints" || mobileTab === "hints" ? (
             <AIHintPanel
               problem={problem}
-              currentCode={code}
+              currentCode={hasLockedRegionError || editFullFile ? code : studentSlotCode}
               codeLanguage={language}
               visibleTests={visibleTestResults}
               isProblemSolved={isSolved}
@@ -1298,6 +1478,82 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
             }}
           />
 
+          {/* I/O Boilerplate Controls Bar (Shown for structured head+slot+tail problems) */}
+          {starterParts?.hasLockableRegions && (
+            <div className="border-b border-surface-border bg-surface/65 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                {lockedBounds.isLocked ? (
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-gray-300 truncate">
+                    <Lock className="w-3 h-3 text-forge-cyan shrink-0" />
+                    <span className="truncate">
+                      {lockedBlockNotice
+                        ? "I/O boilerplate is read-only. Enable 'Edit full file' to unlock."
+                        : "I/O code locked"}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 truncate">
+                    <Unlock className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Full file unlocked</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {lockedBounds.isLocked && (
+                  <button
+                    type="button"
+                    aria-pressed={showIoCode}
+                    onClick={handleToggleShowIo}
+                    className={`min-h-[44px] sm:min-h-[28px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan ${
+                      showIoCode
+                        ? "bg-forge-cyan/15 text-forge-cyan border-forge-cyan/40 font-semibold"
+                        : "bg-surface-secondary/70 text-slate-600 dark:text-gray-300 border-surface-border hover:text-slate-950 dark:hover:text-white"
+                    }`}
+                  >
+                    {showIoCode ? (
+                      <EyeOff className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <Eye className="w-3 h-3 shrink-0" />
+                    )}
+                    <span>Show I/O code</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-pressed={editFullFile}
+                  onClick={handleToggleEditFullFile}
+                  className={`min-h-[44px] sm:min-h-[28px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forge-cyan ${
+                    editFullFile
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 font-semibold"
+                      : "bg-surface-secondary/70 text-slate-600 dark:text-gray-300 border-surface-border hover:text-slate-950 dark:hover:text-white"
+                  }`}
+                >
+                  {editFullFile ? (
+                    <Unlock className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <Lock className="w-3 h-3 shrink-0" />
+                  )}
+                  <span>Edit full file</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {migrationNote && (
+            <div className="bg-amber-500/10 border-b border-amber-500/30 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] font-sans text-amber-800 dark:text-amber-200 shrink-0">
+              <span>{migrationNote}</span>
+              <button
+                type="button"
+                onClick={() => setMigrationNote(null)}
+                className="text-xs font-mono underline shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Middle Area: CodeMirror 6 Editor & Desktop Scratchpad Drawer / Mobile Scratchpad View */}
           <div
             ref={middleContainerRef}
@@ -1340,6 +1596,18 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
                 language={language}
                 height="100%"
                 className="h-full w-full flex-1 min-h-0"
+                lockedHeadLen={lockedBounds.headLen}
+                lockedTailLen={lockedBounds.tailLen}
+                isLocked={lockedBounds.isLocked}
+                foldLocked={!showIoCode}
+                cursorOffsetInSlot={starterParts?.cursorOffsetInSlot ?? 0}
+                onRequestUnfoldIo={() => {
+                  setShowIoCode(true);
+                  try {
+                    localStorage.setItem("cf-editor-show-io-v1", "true");
+                  } catch {}
+                }}
+                onLockedEditBlocked={handleLockedEditBlocked}
               />
             </div>
 
@@ -1524,6 +1792,7 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
               onRetry={handleRunSampleTests}
               isCollapsed={resultsState.isCollapsed}
               onToggleCollapse={handleToggleResultsCollapse}
+              lockedRegionError={hasLockedRegionError}
             />
           </div>
         </div>
@@ -1568,6 +1837,18 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
               language={language}
               height="100%"
               className="h-full w-full"
+              lockedHeadLen={lockedBounds.headLen}
+              lockedTailLen={lockedBounds.tailLen}
+              isLocked={lockedBounds.isLocked}
+              foldLocked={!showIoCode}
+              cursorOffsetInSlot={starterParts?.cursorOffsetInSlot ?? 0}
+              onRequestUnfoldIo={() => {
+                setShowIoCode(true);
+                try {
+                  localStorage.setItem("cf-editor-show-io-v1", "true");
+                } catch {}
+              }}
+              onLockedEditBlocked={handleLockedEditBlocked}
             />
           </div>
 

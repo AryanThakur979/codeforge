@@ -12,15 +12,19 @@ function stripTypeScriptTypes(tsCode: string): string {
   js = js.replace(/\b(?:interface|type)\s+[A-Za-z0-9_]+(?:\s*<[^>]+>)?\s*=?\s*\{[^}]*\};?/g, "");
   js = js.replace(/\btype\s+[A-Za-z0-9_]+\s*=\s*[^;]+;/g, "");
 
+  // 1b. Remove generic type arguments on constructor calls, e.g. "new Map<string, number>()"
+  js = js.replace(/\b(new\s+[A-Za-z0-9_.]+)\s*<[^;()=\n]+>(?=\s*\()/g, "$1");
+
   // 2. Remove function return type annotations, e.g. "): number[] {" or "): boolean =>"
   js = js.replace(/\)\s*:\s*[A-Za-z0-9_<>[\]|, ]+(?=\s*\{|\s*=>)/g, ")");
 
   // 3. Remove parameter type annotations, e.g. "(nums: number[], target: number)"
   // Replaces `: Type` in parameter lists
-  js = js.replace(/(\w+)\s*:\s*[A-Za-z0-9_<>[\]|, ]+(?=[,)])/g, "$1");
+  js = js.replace(/(\w+)\s*:\s*(?:<[^<>]*>|[A-Za-z0-9_[\]| ])+(?=[,)])/g, "$1");
 
-  // 4. Remove variable type annotations, e.g. "let x: number = 5;" or "const map: Map<string, int> = new Map();"
-  js = js.replace(/(\b(?:let|const|var)\s+\w+)\s*:\s*[A-Za-z0-9_<>[\]|, ]+(?=\s*=|\s*;)/g, "$1");
+  // 4. Remove variable type annotations, e.g. "let x: number = 5, y: string = '';"
+  js = js.replace(/(\b(?:let|const|var)\s+\w+)\s*:\s*(?:<[^<>]*>|[A-Za-z0-9_[\]| ])+(?=\s*=|\s*[;,])/g, "$1");
+  js = js.replace(/(,\s*\w+)\s*:\s*(?:<[^<>]*>|[A-Za-z0-9_[\]| ])+(?=\s*=)/g, "$1");
 
   // 5. Remove "as Type" type assertions
   js = js.replace(/\s+as\s+[A-Za-z0-9_<>[\]|]+/g, "");

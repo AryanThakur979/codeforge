@@ -1,10 +1,15 @@
 import { Problem, SupportedLanguage } from "@/types/problem";
 import { PROBLEM_IO_SPECS } from "@/data/problems/ioSpecs";
 import { getStarterTemplate } from "@/lib/runners/languages.config";
+import { generateStructuredStarterParts } from "@/lib/runners/structuredTemplates";
 
 export function getStarterCode(problem: Problem, language: SupportedLanguage): string {
-  // 1. Check if problem has modern stdin/stdout ioSpec starter template
+  // 1. Check if problem has modern stdin/stdout ioSpec schema/starter template
   const ioSpec = PROBLEM_IO_SPECS[problem.slug];
+  if (ioSpec?.ioSchema) {
+    const parts = generateStructuredStarterParts(ioSpec.ioSchema, language);
+    if (parts) return parts.fullCode;
+  }
   if (ioSpec?.starterTemplates) {
     if (ioSpec.starterTemplates[language]) {
       return ioSpec.starterTemplates[language]!;

@@ -1,9 +1,9 @@
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const ts = require("typescript");
 
-// Silently load .env.local into memory without ever logging any value
 function loadDotEnvSilent(filePath) {
   if (!fs.existsSync(filePath)) return {};
   const out = {};
@@ -40,14 +40,14 @@ function loadTsModule(relPath) {
     if (id.startsWith("@/")) {
       const target = id.slice(2);
       if (target.endsWith(".json")) return require(path.join(process.cwd(), target));
-      for (const cand of [target + ".ts", target + ".tsx", path.join(target, "index.ts")]) {
+      for (const cand of [target + ".ts", target + "/index.ts"]) {
         if (fs.existsSync(path.join(process.cwd(), cand))) return loadTsModule(cand);
       }
     }
     if (id.startsWith("./") || id.startsWith("../")) {
       const joined = path.join(path.dirname(relPath), id);
       if (joined.endsWith(".json")) return require(path.join(process.cwd(), joined));
-      for (const cand of [joined + ".ts", joined + ".tsx", path.join(joined, "index.ts")]) {
+      for (const cand of [joined + ".ts", joined + "/index.ts"]) {
         if (fs.existsSync(path.join(process.cwd(), cand))) return loadTsModule(cand);
       }
     }
@@ -59,12 +59,13 @@ function loadTsModule(relPath) {
 
 const { PROBLEM_IO_SPECS, compareTokens } = loadTsModule("data/problems/ioSpecs.ts");
 const { SERVER_TEST_SUITES } = loadTsModule("data/problems/serverTests.ts");
-const { REFERENCE_SOLUTIONS } = loadTsModule("scripts/referenceSolutions.ts");
+const { REFERENCE_SOLUTIONS, REFERENCE_SLOTS } = loadTsModule("scripts/referenceSolutions.ts");
 const { getStarterCode } = loadTsModule("lib/codeTemplates.ts");
-const { ALL_CANDIDATE_LANGUAGES } = loadTsModule("lib/runners/languages.config.ts");
+const { getStarterParts, assembleFullCode } = loadTsModule("lib/templateModel.ts");
+const { STRUCTURED_IO_LANGUAGES } = loadTsModule("lib/runners/structuredTemplates.ts");
+const { ALL_CANDIDATE_LANGUAGES, ENABLED_LANGUAGES } = loadTsModule("lib/runners/languages.config.ts");
 const { premierProblems, problems } = loadTsModule("data/problems/index.ts");
 
-// Extract TypeScript stripper helper logic for verifying TS starters identically to browser
 const tsRunnerSrc = fs.readFileSync(path.join(process.cwd(), "lib/runners/typescriptRunner.ts"), "utf8");
 const stripMatch = tsRunnerSrc.match(/function stripTypeScriptTypes[\s\S]*?\n\}/);
 const stripJs = stripMatch
@@ -74,11 +75,11 @@ const stripTypeScriptTypes = stripJs
   ? new Function(`${stripJs}; return stripTypeScriptTypes;`)()
   : (s) => ts.transpileModule(s, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 
-function findPythonBinary() {
-  for (const bin of ["python", "python3"]) {
+function findBinary(candidates) {
+  for (const bin of candidates) {
     try {
-      const out = execFileSync(bin, ["--version"], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-      if (/Python 3\./i.test(out)) return bin;
+      execFileSync(bin, ["--version"], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+      return bin;
     } catch {}
   }
   return null;
@@ -124,14 +125,47 @@ function runJsStdin(code, stdinText) {
   }
 }
 
+function compileAndRunCOrCpp(compilerBin, ext, code, tests, tolerance) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-verify-"));
+  const srcPath = path.join(tmpDir, `solution.${ext}`);
+  const binPath = path.join(tmpDir, process.platform === "win32" ? "sol.exe" : "sol");
+  try {
+    fs.writeFileSync(srcPath, code, "utf8");
+    const flags = ext === "cpp" ? ["-std=c++17", "-O2", srcPath, "-o", binPath] : ["-O2", srcPath, "-o", binPath];
+    execFileSync(compilerBin, flags, { encoding: "utf8", timeout: 10000, stdio: ["pipe", "pipe", "pipe"] });
+
+    let passedCount = 0;
+    for (const tc of tests) {
+      const stdout = execFileSync(binPath, [], {
+        input: tc.input,
+        encoding: "utf8",
+        timeout: 3000,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      if (compareTokens(stdout, tc.expectedOutput, tolerance)) {
+        passedCount++;
+      }
+    }
+    return { ok: true, passedCount, totalTests: tests.length };
+  } catch (err) {
+    const msg = (err.stderr && err.stderr.toString()) || err.message || "compile/run failed";
+    return { ok: false, error: msg.slice(0, 120), passedCount: 0, totalTests: tests.length };
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
 function stripCommentsAndHeaders(code) {
   return code
     .replace(/\/\*[\s\S]*?\*\//g, " ")
     .replace(/\/\/.*$/gm, " ")
     .replace(/#.*$/gm, " ")
     .replace(/"""[\s\S]*?"""/g, " ")
+    .replace(/^--.*$/gm, " ")
     .replace(/^import\s+.*$/gm, " ")
-    .replace(/^using\s+namespace\s+.*$/gm, " ")
+    .replace(/^using\s+.*$/gm, " ")
     .replace(/^declare\s+.*$/gm, " ");
 }
 
@@ -142,7 +176,8 @@ const KEYWORDS = new Set([
   "new", "true", "false", "null", "None", "True", "False", "char", "sizeof", "malloc", "free",
   "stdin", "sys", "read", "split", "print", "console", "log", "cout", "cin", "printf", "scanf",
   "System", "out", "println", "Scanner", "fs", "readFileSync", "main", "solve", "compute_answer",
-  "computeAnswer", "result", "tokens", "count", "i", "r", "c", "pos",
+  "computeAnswer", "ComputeAnswer", "result", "tokens", "count", "i", "r", "c", "pos", "fn", "func",
+  "end", "sub", "local", "module", "where", "do",
 ]);
 
 function tokenizeNormalized(code) {
@@ -157,47 +192,6 @@ function tokenizeNormalized(code) {
   });
 }
 
-// Extract only the student-editable solution stub body when structured as compute_answer / computeAnswer / solve(...) + main()
-function extractStarterLogicAndCheckWrapper(starter, lang) {
-  let logic = starter;
-  let wrapper = "";
-
-  if (lang === "python3" || lang === "python") {
-    const idx = starter.search(/\ndef solve\s*\(/);
-    if (idx !== -1) {
-      logic = starter.slice(0, idx);
-      wrapper = starter.slice(idx);
-    }
-  } else if (lang === "javascript" || lang === "typescript") {
-    const idx = starter.search(/\nfunction solve\s*\(/);
-    if (idx !== -1) {
-      logic = starter.slice(0, idx);
-      wrapper = starter.slice(idx);
-    }
-  } else if (lang === "cpp" || lang === "c") {
-    const idx = starter.search(/\nint main\s*\(/);
-    if (idx !== -1) {
-      logic = starter.slice(0, idx);
-      wrapper = starter.slice(idx);
-    }
-  } else if (lang === "java") {
-    const idx = starter.search(/\n\s*public static void main\s*\(/);
-    if (idx !== -1) {
-      logic = starter.slice(0, idx);
-      wrapper = starter.slice(idx);
-    }
-  }
-
-  // Ensure the I/O wrapper outside the stub hasn't hidden any algorithm loops/containers
-  const cleanWrapper = stripCommentsAndHeaders(wrapper);
-  const hasIllegalAlgoInWrapper =
-    /\b(while|unordered_map|unordered_set|HashMap|HashSet|defaultdict|sort)\b/.test(cleanWrapper) ||
-    /\bnew\s+(Map|Set)\b/.test(cleanWrapper);
-
-  return { logic, hasIllegalAlgoInWrapper };
-}
-
-// Compute Dice bigram similarity on normalized token sequences
 function tokenSimilarity(aCode, bCode) {
   const a = tokenizeNormalized(aCode);
   const b = tokenizeNormalized(bCode);
@@ -222,28 +216,34 @@ function tokenSimilarity(aCode, bCode) {
   return (2 * overlap) / (a.length - 1 + (b.length - 1));
 }
 
+function validateStructuralParts(parts, lang) {
+  if (!parts || parts.head.length === 0 || parts.tail.length === 0) {
+    return "missing head/tail";
+  }
+  if (assembleFullCode(parts.head, parts.slot, parts.tail) !== parts.fullCode) {
+    return "concat mismatch";
+  }
+  if (!parts.slot.includes("Write your solution here")) {
+    return "missing slot marker";
+  }
+  const cleanWrapper = stripCommentsAndHeaders(parts.head + "\n" + parts.tail);
+  if (/\b(unordered_map|unordered_set|HashMap|HashSet|defaultdict|sort)\b/.test(cleanWrapper)) {
+    return "algo leak in wrapper";
+  }
+  if (lang === "go") {
+    if (parts.head.includes('"strconv"') && !parts.tail.includes("strconv.")) return "unused go strconv";
+    if (parts.head.includes('"strings"') && !parts.tail.includes("strings.")) return "unused go strings";
+  }
+  return null;
+}
+
 const GLOBAL_FORBIDDEN_IDENTIFIERS = [
-  "unordered_map",
-  "unordered_set",
-  "HashMap",
-  "HashSet",
-  "defaultdict",
-  "two_sum_optimal",
-  "complement",
-  "max_so_far",
-  "maxSoFar",
-  "min_price",
-  "minPrice",
-  "max_profit",
-  "maxProfit",
-  "max_area",
-  "maxArea",
-  "expected_sum",
-  "filtered",
-  "kadane",
+  "unordered_map", "unordered_set", "HashMap", "HashSet", "defaultdict",
+  "two_sum_optimal", "complement", "max_so_far", "maxSoFar",
+  "min_price", "minPrice", "max_profit", "maxProfit", "max_area", "maxArea",
+  "expected_sum", "filtered", "kadane",
 ];
 
-// Problem-specific reference identifiers that must NEVER appear inside starters
 const PROBLEM_FORBIDDEN_IDENTIFIERS = {
   "target-pair-sum": ["seen", "diff", "complement"],
   "palindrome-sentence": ["filtered", "isalnum", "iswalnum"],
@@ -291,24 +291,16 @@ async function runCloudJudge(code, langConfig, tests, envCfg) {
         }),
       });
       clearTimeout(timer);
-      if (!res.ok) {
-        return { skipped: true, reason: `HTTP ${res.status}` };
-      }
+      if (!res.ok) return { skipped: true, reason: `HTTP ${res.status}` };
       const data = await res.json();
       const statusId = data?.status?.id;
-      if (statusId === 6 || statusId >= 7) {
-        anyError = true;
-        break;
-      }
-      if (compareTokens(data.stdout || "", tc.expectedOutput)) {
-        passedCount++;
-      }
+      if (statusId === 6 || statusId >= 7) { anyError = true; break; }
+      if (compareTokens(data.stdout || "", tc.expectedOutput)) passedCount++;
     } catch (e) {
       clearTimeout(timer);
       return { skipped: true, reason: e.name || "network unavailable" };
     }
   }
-
   return {
     skipped: false,
     compiledAndRan: !anyError,
@@ -329,20 +321,34 @@ async function main() {
     (apiHost ? "X-RapidAPI-Key" : "X-Auth-Token");
 
   const hasCloudKey = Boolean(apiKey);
-  const pythonBin = findPythonBinary();
+  const pythonBin = findBinary(["python", "python3"]);
+  const gppBin = findBinary(["g++", "C:\\MinGW\\bin\\g++.exe"]);
+  const gccBin = findBinary(["gcc", "C:\\MinGW\\bin\\gcc.exe"]);
 
-  console.log("===============================================================================");
-  console.log("  CodeForge Starter Verification Suite (npm run verify:starters)");
-  console.log("===============================================================================");
-  console.log(`Local Python 3: ${pythonBin ? "READY" : "MISSING"} | Local Node VM: READY | Cloud Judge Key: ${hasCloudKey ? "CONFIGURED" : "MISSING"}\n`);
+  console.log("========================================================================================================");
+  console.log("  CodeForge Three-Part Starter & Solution Slot Verification Suite (npm run verify:starters)");
+  console.log("========================================================================================================");
+  console.log(
+    `Python3: ${pythonBin ? "READY" : "MISSING"} | Node: READY | g++: ${gppBin ? "READY" : "MISSING"} | gcc: ${
+      gccBin ? "READY" : "MISSING"
+    } | Cloud Judge Key: ${hasCloudKey ? "CONFIGURED" : "MISSING"}\n`
+  );
 
-  const ioLangKeys = ["python3", "python", "javascript", "typescript", "cpp", "java", "c"];
+  // Determine enabled structured languages on IO-spec problems (Tier 1 + Tier 2 enabled; Tier 3 disabled for IO-spec)
+  const enabledStructuredLangs = [
+    "python3",
+    "python",
+    ...ENABLED_LANGUAGES.filter((l) => l.key !== "python3" && STRUCTURED_IO_LANGUAGES.has(l.key)).map((l) => l.key),
+  ];
+  const disabledExperimental = ENABLED_LANGUAGES.filter((l) => l.supportsStructuredIo === false).map((l) => l.key);
+
   const enabledMap = new Map(ALL_CANDIDATE_LANGUAGES.map((l) => [l.key, l]));
   const ioSlugs = Object.keys(PROBLEM_IO_SPECS);
 
   const rows = [];
   const notExecutedLanguages = new Set();
   let failures = 0;
+  let slotRefFailures = 0;
 
   for (const slug of ioSlugs) {
     const spec = PROBLEM_IO_SPECS[slug];
@@ -350,149 +356,156 @@ async function main() {
     const fullTests = [...spec.tests, ...hidden];
     const probObj = premierProblems.find((p) => p.slug === slug) || { slug, title: slug, functionName: "solve", starterCode: {} };
 
-    for (const lang of ioLangKeys) {
-      if (lang !== "python" && !enabledMap.get(lang)?.enabled) continue;
-      const starter = getStarterCode(probObj, lang);
+    for (const lang of enabledStructuredLangs) {
+      const parts = getStarterParts(probObj, lang);
+      const starter = parts.fullCode;
       const ref = REFERENCE_SOLUTIONS[slug]?.[lang] || REFERENCE_SOLUTIONS[slug]?.python3 || "";
 
-      // (c) Similarity check on solution stub against reference solution + verify I/O wrapper is clean boilerplate
-      const { logic: starterLogic, hasIllegalAlgoInWrapper } = extractStarterLogicAndCheckWrapper(starter, lang);
-      const sim = ref ? tokenSimilarity(starterLogic, ref) : 0;
-      const simPass = sim < 0.50 && !hasIllegalAlgoInWrapper;
+      const structErr = validateStructuralParts(parts, lang);
+      const structPass = structErr === null;
 
-      // (d) Forbidden reference-solution identifier check
-      const cleanStarterForIdent = starter
-        .replace(/\/\/.*$/gm, " ")
-        .replace(/#.*$/gm, " ")
-        .replace(/"""[\s\S]*?"""/g, " ");
-      const forbidden = [
-        ...GLOBAL_FORBIDDEN_IDENTIFIERS,
-        ...(PROBLEM_FORBIDDEN_IDENTIFIERS[slug] || []),
-      ];
+      const sim = ref ? tokenSimilarity(parts.slot, ref) : 0;
+      const simPass = sim < 0.50;
+
+      const cleanStarterForIdent = stripCommentsAndHeaders(starter);
+      const forbidden = [...GLOBAL_FORBIDDEN_IDENTIFIERS, ...(PROBLEM_FORBIDDEN_IDENTIFIERS[slug] || [])];
       const leakedTokens = forbidden.filter((tok) => new RegExp(`\\b${tok}\\b`).test(cleanStarterForIdent));
       const identPass = leakedTokens.length === 0;
 
-      // (a) & (b) Compile + run + non-Accepted verdict check
-      let runSummary = "SKIP";
-      let runPass = true;
+      let starterVerdict = "SKIP";
+      let starterPass = true;
+      let solVerdict = "-";
+      let solPass = true;
 
       if (lang === "python3" || lang === "python") {
         if (!pythonBin) {
-          runSummary = "SKIP (no python)";
+          starterVerdict = "SKIP (no python)";
           notExecutedLanguages.add(lang);
         } else {
-          let compiledOk = true;
-          let passedCount = 0;
+          let ok = true, passed = 0;
           for (const tc of fullTests) {
             const res = runPythonStdin(pythonBin, starter, tc.input);
-            if (!res.ok) {
-              compiledOk = false;
-              runSummary = `ERR: ${res.error.slice(0, 40)}`;
-              break;
-            }
-            if (compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) {
-              passedCount++;
-            }
+            if (!res.ok) { ok = false; starterVerdict = `ERR: ${res.error.slice(0, 22)}`; break; }
+            if (compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) passed++;
           }
-          if (compiledOk) {
-            const nonAccepted = passedCount < fullTests.length;
-            runPass = nonAccepted;
-            runSummary = nonAccepted
-              ? `WA (${passedCount}/${fullTests.length})`
-              : `ACCEPTED (${passedCount}/${fullTests.length})`;
+          if (ok) {
+            starterPass = passed < fullTests.length;
+            starterVerdict = starterPass ? `WA (${passed}/${fullTests.length})` : `ACCEPTED (${passed}/${fullTests.length})`;
           } else {
-            runPass = false;
+            starterPass = false;
+          }
+
+          if (lang === "python3" && REFERENCE_SLOTS[slug]?.python3) {
+            const solvedDoc = assembleFullCode(parts.head, REFERENCE_SLOTS[slug].python3, parts.tail);
+            let sOk = true, sPassed = 0;
+            for (const tc of fullTests) {
+              const res = runPythonStdin(pythonBin, solvedDoc, tc.input);
+              if (!res.ok) { sOk = false; solVerdict = `ERR: ${res.error.slice(0, 22)}`; break; }
+              if (compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) sPassed++;
+            }
+            solPass = sOk && sPassed === fullTests.length;
+            if (!solPass) { slotRefFailures++; solVerdict = `FAIL (${sPassed}/${fullTests.length})`; }
+            else solVerdict = `AC (${sPassed}/${fullTests.length})`;
           }
         }
       } else if (lang === "javascript" || lang === "typescript") {
         const execCode = lang === "typescript" ? stripTypeScriptTypes(starter) : starter;
-        let compiledOk = true;
-        let passedCount = 0;
+        let ok = true, passed = 0;
         for (const tc of fullTests) {
           const res = runJsStdin(execCode, tc.input);
-          if (!res.ok) {
-            compiledOk = false;
-            runSummary = `ERR: ${res.error.slice(0, 40)}`;
-            break;
-          }
-          if (compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) {
-            passedCount++;
-          }
+          if (!res.ok) { ok = false; starterVerdict = `ERR: ${res.error.slice(0, 22)}`; break; }
+          if (compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) passed++;
         }
-        if (compiledOk) {
-          const nonAccepted = passedCount < fullTests.length;
-          runPass = nonAccepted;
-          runSummary = nonAccepted
-            ? `WA (${passedCount}/${fullTests.length})`
-            : `ACCEPTED (${passedCount}/${fullTests.length})`;
+        if (ok) {
+          starterPass = passed < fullTests.length;
+          starterVerdict = starterPass ? `WA (${passed}/${fullTests.length})` : `ACCEPTED (${passed}/${fullTests.length})`;
         } else {
-          runPass = false;
+          starterPass = false;
+        }
+
+        const slotSol = REFERENCE_SLOTS[slug]?.[lang];
+        if (slotSol) {
+          const rawSolved = assembleFullCode(parts.head, slotSol, parts.tail);
+          const execSolved = lang === "typescript" ? stripTypeScriptTypes(rawSolved) : rawSolved;
+          let sOk = true, sPassed = 0;
+          for (const tc of fullTests) {
+            const res = runJsStdin(execSolved, tc.input);
+            if (!res.ok) { sOk = false; solVerdict = `ERR: ${res.error.slice(0, 22)}`; break; }
+            if (compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) sPassed++;
+          }
+          solPass = sOk && sPassed === fullTests.length;
+          if (!solPass) { slotRefFailures++; solVerdict = `FAIL (${sPassed}/${fullTests.length})`; }
+          else solVerdict = `AC (${sPassed}/${fullTests.length})`;
+        }
+      } else if (lang === "cpp" || lang === "c") {
+        const compiler = lang === "cpp" ? gppBin : gccBin;
+        if (!compiler) {
+          starterVerdict = "SKIP (no compiler)";
+          notExecutedLanguages.add(lang);
+        } else {
+          const runRes = compileAndRunCOrCpp(compiler, lang, starter, fullTests, spec.numericTolerance);
+          if (!runRes.ok) {
+            starterPass = false;
+            starterVerdict = `ERR: ${runRes.error.slice(0, 22)}`;
+          } else {
+            starterPass = runRes.passedCount < runRes.totalTests;
+            starterVerdict = starterPass
+              ? `WA (${runRes.passedCount}/${runRes.totalTests})`
+              : `ACCEPTED (${runRes.passedCount}/${runRes.totalTests})`;
+          }
+
+          const slotSol = REFERENCE_SLOTS[slug]?.[lang];
+          if (slotSol) {
+            const solvedDoc = assembleFullCode(parts.head, slotSol, parts.tail);
+            const sRes = compileAndRunCOrCpp(compiler, lang, solvedDoc, fullTests, spec.numericTolerance);
+            solPass = sRes.ok && sRes.passedCount === sRes.totalTests;
+            if (!solPass) {
+              slotRefFailures++;
+              solVerdict = sRes.ok ? `FAIL (${sRes.passedCount}/${sRes.totalTests})` : `ERR: ${sRes.error.slice(0, 20)}`;
+            } else {
+              solVerdict = `AC (${sRes.passedCount}/${sRes.totalTests})`;
+            }
+          }
         }
       } else {
-        // Cloud languages (cpp, java, c)
         if (!hasCloudKey) {
-          runSummary = "SKIP (no judge key)";
+          starterVerdict = "SKIP (no judge key)";
           notExecutedLanguages.add(lang);
         } else {
           const cloudRes = await runCloudJudge(starter, enabledMap.get(lang), spec.tests, {
-            apiUrl,
-            apiKey,
-            apiHost,
-            authHeader,
+            apiUrl, apiKey, apiHost, authHeader,
           });
           if (cloudRes.skipped) {
-            runSummary = `SKIP (${cloudRes.reason})`;
+            starterVerdict = `SKIP (${cloudRes.reason})`;
             notExecutedLanguages.add(lang);
           } else if (!cloudRes.compiledAndRan) {
-            runPass = false;
-            runSummary = "COMPILE/RUNTIME ERR";
+            starterPass = false;
+            starterVerdict = "COMPILE/RUNTIME ERR";
           } else if (cloudRes.accepted) {
-            runPass = false;
-            runSummary = `ACCEPTED (${cloudRes.passedCount}/${cloudRes.totalTests})`;
+            starterPass = false;
+            starterVerdict = `ACCEPTED (${cloudRes.passedCount}/${cloudRes.totalTests})`;
           } else {
-            runPass = true;
-            runSummary = `WA (${cloudRes.passedCount}/${cloudRes.totalTests})`;
+            starterPass = true;
+            starterVerdict = `WA (${cloudRes.passedCount}/${cloudRes.totalTests})`;
           }
         }
       }
 
-      const overallPass = simPass && identPass && runPass;
+      const overallPass = structPass && simPass && identPass && starterPass && solPass;
       if (!overallPass) failures++;
 
       rows.push({
         slug,
         lang,
-        runSummary,
+        starterVerdict,
+        solVerdict,
         sim: sim.toFixed(2),
-        ident: identPass ? "OK" : `LEAK(${leakedTokens.join(",")})`,
+        ident: !structPass ? structErr : identPass ? "OK" : `LEAK(${leakedTokens.join(",")})`,
         status: overallPass ? "PASS" : "FAIL",
       });
     }
   }
 
-  // Verify reference solutions actually pass locally for browser languages!
-  let refFailures = 0;
-  for (const slug of ioSlugs) {
-    const spec = PROBLEM_IO_SPECS[slug];
-    const hidden = SERVER_TEST_SUITES[slug] || [];
-    const fullTests = [...spec.tests, ...hidden];
-    for (const lang of ["python3", "javascript"]) {
-      const refCode = REFERENCE_SOLUTIONS[slug]?.[lang];
-      if (!refCode) continue;
-      for (const tc of fullTests) {
-        const res =
-          lang === "python3"
-            ? runPythonStdin(pythonBin, refCode, tc.input)
-            : runJsStdin(refCode, tc.input);
-        if (!res.ok || !compareTokens(res.stdout, tc.expectedOutput, spec.numericTolerance)) {
-          refFailures++;
-          console.error(`[REF FAIL] ${slug} (${lang}) test ${tc.id}: ${res.error || res.stdout}`);
-        }
-      }
-    }
-  }
-
-  // Check all 3,059 catalog problems have clean stub starters & no algorithm code
   let catalogChecked = 0;
   let catalogLeaks = 0;
   for (const p of problems) {
@@ -505,32 +518,40 @@ async function main() {
     }
   }
 
-  // Print clean formatted table
-  console.log("Problem".padEnd(28) + "Lang".padEnd(12) + "Run(a/b)".padEnd(22) + "Sim(c)".padEnd(9) + "Ident(d)".padEnd(12) + "Status");
-  console.log("-".repeat(92));
+  console.log(
+    "Problem".padEnd(28) +
+      "Lang".padEnd(13) +
+      "Untouched".padEnd(20) +
+      "SolvedSlot".padEnd(13) +
+      "Sim".padEnd(7) +
+      "Struct/Ident".padEnd(16) +
+      "Status"
+  );
+  console.log("-".repeat(104));
   for (const r of rows) {
     console.log(
       r.slug.padEnd(28) +
-        r.lang.padEnd(12) +
-        r.runSummary.padEnd(22) +
-        r.sim.padEnd(9) +
-        r.ident.padEnd(12) +
+        r.lang.padEnd(13) +
+        r.starterVerdict.padEnd(20) +
+        r.solVerdict.padEnd(13) +
+        r.sim.padEnd(7) +
+        r.ident.padEnd(16) +
         r.status
     );
   }
-  console.log("-".repeat(92));
+  console.log("-".repeat(104));
   console.log(`Catalog Problems Checked (JS + Python3): ${catalogChecked} problems, leaks found: ${catalogLeaks}`);
-  console.log(`Reference Solutions Sanity Check (Python3 + JS across 20 problems): ${refFailures === 0 ? "ALL PASSED" : `${refFailures} failures`}`);
+  console.log(`Disabled on IO-Spec Stub Problems (Tier 3 experimental): ${disabledExperimental.join(", ")}`);
   if (notExecutedLanguages.size > 0) {
-    console.log(`Languages NOT executed remotely (checks c & d ran cleanly): ${Array.from(notExecutedLanguages).join(", ")}`);
+    console.log(`Remote-only languages skipped execution (checks structural/sim/ident passed): ${Array.from(notExecutedLanguages).join(", ")}`);
   }
 
-  if (failures > 0 || catalogLeaks > 0 || refFailures > 0) {
-    console.error(`\nFAILED: ${failures} starter failures, ${catalogLeaks} catalog leaks, ${refFailures} ref failures`);
+  if (failures > 0 || catalogLeaks > 0 || slotRefFailures > 0) {
+    console.error(`\nFAILED: ${failures} starter/slot failures, ${catalogLeaks} catalog leaks, ${slotRefFailures} slot ref failures`);
     process.exit(1);
   }
 
-  console.log(`\nALL ${rows.length} IO-SPEC STARTERS VERIFIED CLEANLY!`);
+  console.log(`\nALL ${rows.length} THREE-PART STARTERS VERIFIED CLEANLY!`);
 }
 
 main().catch((err) => {

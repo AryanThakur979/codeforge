@@ -184,3 +184,893 @@ export const REFERENCE_SOLUTIONS: Record<string, Record<string, string>> = {
     "c": "#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int *prices = (int *)malloc(n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &prices[i]);\n\n    int minPrice = 1000000000, maxProfit = 0;\n    for (int i = 0; i < n; i++) {\n        int p = prices[i];\n        if (p < minPrice) minPrice = p;\n        else if (p - minPrice > maxProfit) maxProfit = p - minPrice;\n    }\n    printf(\"%d\\n\", maxProfit);\n    free(prices);\n    return 0;\n}\n"
   }
 };
+
+export const REFERENCE_SLOTS: Record<string, Record<string, string>> = {
+  "target-pair-sum": {
+    "python3": `def compute_answer(nums: list[int], target: int) -> list[int]:
+    seen = {}
+    for i, x in enumerate(nums):
+        d = target - x
+        if d in seen:
+            return [seen[d], i]
+        seen[x] = i
+    return []`,
+    "javascript": `function computeAnswer(nums, target) {
+    const m = new Map();
+    for (let i = 0; i < nums.length; i++) {
+        const d = target - nums[i];
+        if (m.has(d)) return [m.get(d), i];
+        m.set(nums[i], i);
+    }
+    return [];
+}`,
+    "typescript": `function computeAnswer(nums: number[], target: number): number[] {
+    const m = new Map<number, number>();
+    for (let i = 0; i < nums.length; i++) {
+        const d = target - nums[i];
+        if (m.has(d)) return [m.get(d)!, i];
+        m.set(nums[i], i);
+    }
+    return [];
+}`,
+    "cpp": `vector<int> solve(const vector<int>& nums, int target) {
+    for (int i = 0; i < (int)nums.size(); i++) {
+        for (int j = i + 1; j < (int)nums.size(); j++) {
+            if (nums[i] + nums[j] == target) return {i, j};
+        }
+    }
+    return {};
+}`,
+    "c": `int solve(const int* nums, int count, int target, int* out) {
+    for (int i = 0; i < count; i++) {
+        for (int j = i + 1; j < count; j++) {
+            if (nums[i] + nums[j] == target) {
+                out[0] = i; out[1] = j;
+                return 2;
+            }
+        }
+    }
+    return 0;
+}`
+  },
+  "palindrome-sentence": {
+    "python3": `def compute_answer(s: str) -> bool:
+    arr = [c.lower() for c in s if c.isalnum()]
+    return arr == arr[::-1]`,
+    "javascript": `function computeAnswer(s) {
+    const c = s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return c === c.split("").reverse().join("");
+}`,
+    "typescript": `function computeAnswer(s: string): boolean {
+    const c = s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return c === c.split("").reverse().join("");
+}`,
+    "cpp": `bool solve(const string& s) {
+    string cl;
+    for (unsigned char c : s) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+            cl += (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : (char)c;
+        }
+    }
+    int l = 0, r = (int)cl.size() - 1;
+    while (l < r) if (cl[l++] != cl[r--]) return false;
+    return true;
+}`,
+    "c": `bool solve(const char* s) {
+    int n = (int)strlen(s), l = 0, r = n - 1;
+    #define ISAN(ch) (((ch)>='a'&&(ch)<='z')||((ch)>='A'&&(ch)<='Z')||((ch)>='0'&&(ch)<='9'))
+    #define LOW(ch) (((ch)>='A'&&(ch)<='Z')?((ch)-'A'+'a'):(ch))
+    while (l < r) {
+        while (l < r && !ISAN(s[l])) l++;
+        while (l < r && !ISAN(s[r])) r--;
+        if (LOW(s[l]) != LOW(s[r])) return false;
+        l++; r--;
+    }
+    return true;
+}`
+  },
+  "valid-delimiter-pairs": {
+    "python3": `def compute_answer(s: str) -> bool:
+    st = []
+    mp = {")": "(", "}": "{", "]": "["}
+    for ch in s:
+        if ch in mp:
+            if not st or st.pop() != mp[ch]:
+                return False
+        else:
+            st.append(ch)
+    return not st`,
+    "javascript": `function computeAnswer(s) {
+    const st = [], mp = { ")": "(", "}": "{", "]": "[" };
+    for (const ch of s) {
+        if (mp[ch]) { if (st.pop() !== mp[ch]) return false; }
+        else st.push(ch);
+    }
+    return st.length === 0;
+}`,
+    "typescript": `function computeAnswer(s: string): boolean {
+    const st: string[] = [], mp: Record<string, string> = { ")": "(", "}": "{", "]": "[" };
+    for (const ch of s) {
+        if (mp[ch]) { if (st.pop() !== mp[ch]) return false; }
+        else st.push(ch);
+    }
+    return st.length === 0;
+}`,
+    "cpp": `bool solve(const string& s) {
+    vector<char> st;
+    for (char c : s) {
+        if (c == '(' || c == '{' || c == '[') st.push_back(c);
+        else {
+            if (st.empty()) return false;
+            char t = st.back(); st.pop_back();
+            if ((c == ')' && t != '(') || (c == '}' && t != '{') || (c == ']' && t != '[')) return false;
+        }
+    }
+    return st.empty();
+}`,
+    "c": `bool solve(const char* s) {
+    int n = (int)strlen(s);
+    char* st = (char*)malloc((size_t)(n + 1));
+    int top = 0;
+    for (int i = 0; i < n; i++) {
+        char c = s[i];
+        if (c == '(' || c == '{' || c == '[') st[top++] = c;
+        else {
+            if (top == 0) { free(st); return false; }
+            char t = st[--top];
+            if ((c == ')' && t != '(') || (c == '}' && t != '{') || (c == ']' && t != '[')) { free(st); return false; }
+        }
+    }
+    bool ok = (top == 0);
+    free(st);
+    return ok;
+}`
+  },
+  "maximum-contiguous-gain": {
+    "python3": `def compute_answer(nums: list[int]) -> int:
+    best = cur = nums[0]
+    for x in nums[1:]:
+        cur = max(x, cur + x)
+        best = max(best, cur)
+    return best`,
+    "javascript": `function computeAnswer(nums) {
+    let best = nums[0], cur = nums[0];
+    for (let i = 1; i < nums.length; i++) {
+        cur = Math.max(nums[i], cur + nums[i]);
+        best = Math.max(best, cur);
+    }
+    return best;
+}`,
+    "typescript": `function computeAnswer(nums: number[]): number {
+    let best = nums[0], cur = nums[0];
+    for (let i = 1; i < nums.length; i++) {
+        cur = Math.max(nums[i], cur + nums[i]);
+        best = Math.max(best, cur);
+    }
+    return best;
+}`,
+    "cpp": `int solve(const vector<int>& nums) {
+    int best = nums[0], cur = nums[0];
+    for (size_t i = 1; i < nums.size(); i++) {
+        cur = nums[i] > cur + nums[i] ? nums[i] : cur + nums[i];
+        if (cur > best) best = cur;
+    }
+    return best;
+}`,
+    "c": `int solve(const int* nums, int count) {
+    int best = nums[0], cur = nums[0];
+    for (int i = 1; i < count; i++) {
+        cur = nums[i] > cur + nums[i] ? nums[i] : cur + nums[i];
+        if (cur > best) best = cur;
+    }
+    return best;
+}`
+  },
+  "condense-sorted-arrays": {
+    "python3": `def compute_answer(nums1: list[int], nums2: list[int]) -> list[int]:
+    return sorted(nums1 + nums2)`,
+    "javascript": `function computeAnswer(nums1, nums2) {
+    return [...nums1, ...nums2].sort((a, b) => a - b);
+}`,
+    "typescript": `function computeAnswer(nums1: number[], nums2: number[]): number[] {
+    return [...nums1, ...nums2].sort((a, b) => a - b);
+}`,
+    "cpp": `vector<int> solve(const vector<int>& nums1, const vector<int>& nums2) {
+    vector<int> res;
+    size_t i = 0, j = 0;
+    while (i < nums1.size() && j < nums2.size()) res.push_back(nums1[i] <= nums2[j] ? nums1[i++] : nums2[j++]);
+    while (i < nums1.size()) res.push_back(nums1[i++]);
+    while (j < nums2.size()) res.push_back(nums2[j++]);
+    return res;
+}`,
+    "c": `int solve(const int* nums1, int len1, const int* nums2, int len2, int* out) {
+    int i = 0, j = 0, k = 0;
+    while (i < len1 && j < len2) out[k++] = nums1[i] <= nums2[j] ? nums1[i++] : nums2[j++];
+    while (i < len1) out[k++] = nums1[i++];
+    while (j < len2) out[k++] = nums2[j++];
+    return k;
+}`
+  },
+  "fizz-buzz-matrix": {
+    "python3": `def compute_answer(n: int) -> list[str]:
+    res = []
+    for i in range(1, n + 1):
+        if i % 15 == 0: res.append("FizzBuzz")
+        elif i % 3 == 0: res.append("Fizz")
+        elif i % 5 == 0: res.append("Buzz")
+        else: res.append(str(i))
+    return res`,
+    "javascript": `function computeAnswer(n) {
+    const res = [];
+    for (let i = 1; i <= n; i++) {
+        if (i % 15 === 0) res.push("FizzBuzz");
+        else if (i % 3 === 0) res.push("Fizz");
+        else if (i % 5 === 0) res.push("Buzz");
+        else res.push(String(i));
+    }
+    return res;
+}`,
+    "typescript": `function computeAnswer(n: number): string[] {
+    const res: string[] = [];
+    for (let i = 1; i <= n; i++) {
+        if (i % 15 === 0) res.push("FizzBuzz");
+        else if (i % 3 === 0) res.push("Fizz");
+        else if (i % 5 === 0) res.push("Buzz");
+        else res.push(String(i));
+    }
+    return res;
+}`,
+    "cpp": `vector<string> solve(int n) {
+    vector<string> res;
+    for (int i = 1; i <= n; i++) {
+        if (i % 15 == 0) res.push_back("FizzBuzz");
+        else if (i % 3 == 0) res.push_back("Fizz");
+        else if (i % 5 == 0) res.push_back("Buzz");
+        else res.push_back(to_string(i));
+    }
+    return res;
+}`,
+    "c": `int solve(int n, char out[][32]) {
+    for (int i = 1; i <= n; i++) {
+        if (i % 15 == 0) strcpy(out[i - 1], "FizzBuzz");
+        else if (i % 3 == 0) strcpy(out[i - 1], "Fizz");
+        else if (i % 5 == 0) strcpy(out[i - 1], "Buzz");
+        else sprintf(out[i - 1], "%d", i);
+    }
+    return n;
+}`
+  },
+  "frequency-anagrams": {
+    "python3": `def compute_answer(s: str, t: str) -> bool:
+    return sorted(s) == sorted(t)`,
+    "javascript": `function computeAnswer(s, t) {
+    return s.split("").sort().join("") === t.split("").sort().join("");
+}`,
+    "typescript": `function computeAnswer(s: string, t: string): boolean {
+    return s.split("").sort().join("") === t.split("").sort().join("");
+}`,
+    "cpp": `bool solve(const string& s, const string& t) {
+    if (s.size() != t.size()) return false;
+    int cnt[256] = {0};
+    for (size_t i = 0; i < s.size(); i++) { cnt[(unsigned char)s[i]]++; cnt[(unsigned char)t[i]]--; }
+    for (int i = 0; i < 256; i++) if (cnt[i] != 0) return false;
+    return true;
+}`,
+    "c": `bool solve(const char* s, const char* t) {
+    if (strlen(s) != strlen(t)) return false;
+    int cnt[256] = {0};
+    for (int i = 0; s[i]; i++) { cnt[(unsigned char)s[i]]++; cnt[(unsigned char)t[i]]--; }
+    for (int i = 0; i < 256; i++) if (cnt[i] != 0) return false;
+    return true;
+}`
+  },
+  "binary-interval-search": {
+    "python3": `def compute_answer(nums: list[int], target: int) -> int:
+    l, r = 0, len(nums) - 1
+    while l <= r:
+        m = (l + r) // 2
+        if nums[m] == target: return m
+        if nums[m] < target: l = m + 1
+        else: r = m - 1
+    return -1`,
+    "javascript": `function computeAnswer(nums, target) {
+    let l = 0, r = nums.length - 1;
+    while (l <= r) {
+        const m = (l + r) >> 1;
+        if (nums[m] === target) return m;
+        if (nums[m] < target) l = m + 1;
+        else r = m - 1;
+    }
+    return -1;
+}`,
+    "typescript": `function computeAnswer(nums: number[], target: number): number {
+    let l = 0, r = nums.length - 1;
+    while (l <= r) {
+        const m = (l + r) >> 1;
+        if (nums[m] === target) return m;
+        if (nums[m] < target) l = m + 1;
+        else r = m - 1;
+    }
+    return -1;
+}`,
+    "cpp": `int solve(const vector<int>& nums, int target) {
+    int l = 0, r = (int)nums.size() - 1;
+    while (l <= r) {
+        int m = l + (r - l) / 2;
+        if (nums[m] == target) return m;
+        if (nums[m] < target) l = m + 1;
+        else r = m - 1;
+    }
+    return -1;
+}`,
+    "c": `int solve(const int* nums, int count, int target) {
+    int l = 0, r = count - 1;
+    while (l <= r) {
+        int m = l + (r - l) / 2;
+        if (nums[m] == target) return m;
+        if (nums[m] < target) l = m + 1;
+        else r = m - 1;
+    }
+    return -1;
+}`
+  },
+  "longest-unique-substring": {
+    "python3": `def compute_answer(s: str) -> int:
+    pos, l, best = {}, 0, 0
+    for r, ch in enumerate(s):
+        if ch in pos and pos[ch] >= l:
+            l = pos[ch] + 1
+        pos[ch] = r
+        best = max(best, r - l + 1)
+    return best`,
+    "javascript": `function computeAnswer(s) {
+    const mp = new Map();
+    let l = 0, best = 0;
+    for (let r = 0; r < s.length; r++) {
+        if (mp.has(s[r]) && mp.get(s[r]) >= l) l = mp.get(s[r]) + 1;
+        mp.set(s[r], r);
+        best = Math.max(best, r - l + 1);
+    }
+    return best;
+}`,
+    "typescript": `function computeAnswer(s: string): number {
+    const mp = new Map<string, number>();
+    let l = 0, best = 0;
+    for (let r = 0; r < s.length; r++) {
+        if (mp.has(s[r]) && (mp.get(s[r]) as number) >= l) l = (mp.get(s[r]) as number) + 1;
+        mp.set(s[r], r);
+        best = Math.max(best, r - l + 1);
+    }
+    return best;
+}`,
+    "cpp": `int solve(const string& s) {
+    vector<int> last(256, -1);
+    int l = 0, best = 0;
+    for (int r = 0; r < (int)s.size(); r++) {
+        unsigned char c = s[r];
+        if (last[c] >= l) l = last[c] + 1;
+        last[c] = r;
+        if (r - l + 1 > best) best = r - l + 1;
+    }
+    return best;
+}`,
+    "c": `int solve(const char* s) {
+    int last[256];
+    for (int i = 0; i < 256; i++) last[i] = -1;
+    int l = 0, best = 0, n = (int)strlen(s);
+    for (int r = 0; r < n; r++) {
+        unsigned char c = (unsigned char)s[r];
+        if (last[c] >= l) l = last[c] + 1;
+        last[c] = r;
+        if (r - l + 1 > best) best = r - l + 1;
+    }
+    return best;
+}`
+  },
+  "vowel-consonant-flip": {
+    "python3": `def compute_answer(s: str) -> str:
+    arr = list(s)
+    v = set("aeiouAEIOU")
+    l, r = 0, len(arr) - 1
+    while l < r:
+        while l < r and arr[l] not in v: l += 1
+        while l < r and arr[r] not in v: r -= 1
+        arr[l], arr[r] = arr[r], arr[l]
+        l += 1; r -= 1
+    return "".join(arr)`,
+    "javascript": `function computeAnswer(s) {
+    const arr = s.split(""), v = new Set(["a","e","i","o","u","A","E","I","O","U"]);
+    let l = 0, r = arr.length - 1;
+    while (l < r) {
+        while (l < r && !v.has(arr[l])) l++;
+        while (l < r && !v.has(arr[r])) r--;
+        [arr[l], arr[r]] = [arr[r], arr[l]];
+        l++; r--;
+    }
+    return arr.join("");
+}`,
+    "typescript": `function computeAnswer(s: string): string {
+    const arr = s.split(""), v = new Set(["a","e","i","o","u","A","E","I","O","U"]);
+    let l = 0, r = arr.length - 1;
+    while (l < r) {
+        while (l < r && !v.has(arr[l])) l++;
+        while (l < r && !v.has(arr[r])) r--;
+        [arr[l], arr[r]] = [arr[r], arr[l]];
+        l++; r--;
+    }
+    return arr.join("");
+}`,
+    "cpp": `string solve(const string& s) {
+    string res = s;
+    auto isV = [](char c) {
+        if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
+        return c=='a'||c=='e'||c=='i'||c=='o'||c=='u';
+    };
+    int l = 0, r = (int)res.size() - 1;
+    while (l < r) {
+        while (l < r && !isV(res[l])) l++;
+        while (l < r && !isV(res[r])) r--;
+        swap(res[l], res[r]);
+        l++; r--;
+    }
+    return res;
+}`,
+    "c": `void solve(const char* s, char* out) {
+    strcpy(out, s);
+    int n = (int)strlen(out), l = 0, r = n - 1;
+    const char* vs = "aeiouAEIOU";
+    while (l < r) {
+        while (l < r && !strchr(vs, out[l])) l++;
+        while (l < r && !strchr(vs, out[r])) r--;
+        char tmp = out[l]; out[l] = out[r]; out[r] = tmp;
+        l++; r--;
+    }
+}`
+  },
+  "rotate-array-k-steps": {
+    "python3": `def compute_answer(nums: list[int], k: int) -> list[int]:
+    if not nums: return []
+    k %= len(nums)
+    return nums[-k:] + nums[:-k] if k > 0 else nums`,
+    "javascript": `function computeAnswer(nums, k) {
+    if (!nums.length) return [];
+    const shift = k % nums.length;
+    return shift > 0 ? nums.slice(-shift).concat(nums.slice(0, nums.length - shift)) : nums;
+}`,
+    "typescript": `function computeAnswer(nums: number[], k: number): number[] {
+    if (!nums.length) return [];
+    const shift = k % nums.length;
+    return shift > 0 ? nums.slice(-shift).concat(nums.slice(0, nums.length - shift)) : nums;
+}`,
+    "cpp": `vector<int> solve(const vector<int>& nums, int k) {
+    int n = (int)nums.size();
+    vector<int> res(n);
+    if (n == 0) return res;
+    k %= n;
+    for (int i = 0; i < n; i++) res[(i + k) % n] = nums[i];
+    return res;
+}`,
+    "c": `int solve(const int* nums, int count, int k, int* out) {
+    if (count == 0) return 0;
+    k %= count;
+    for (int i = 0; i < count; i++) out[(i + k) % count] = nums[i];
+    return count;
+}`
+  },
+  "container-water-reservoir": {
+    "python3": `def compute_answer(heights: list[int]) -> int:
+    l, r, best = 0, len(heights) - 1, 0
+    while l < r:
+        best = max(best, min(heights[l], heights[r]) * (r - l))
+        if heights[l] < heights[r]: l += 1
+        else: r -= 1
+    return best`,
+    "javascript": `function computeAnswer(heights) {
+    let l = 0, r = heights.length - 1, best = 0;
+    while (l < r) {
+        best = Math.max(best, Math.min(heights[l], heights[r]) * (r - l));
+        if (heights[l] < heights[r]) l++; else r--;
+    }
+    return best;
+}`,
+    "typescript": `function computeAnswer(heights: number[]): number {
+    let l = 0, r = heights.length - 1, best = 0;
+    while (l < r) {
+        best = Math.max(best, Math.min(heights[l], heights[r]) * (r - l));
+        if (heights[l] < heights[r]) l++; else r--;
+    }
+    return best;
+}`,
+    "cpp": `int solve(const vector<int>& heights) {
+    int l = 0, r = (int)heights.size() - 1, best = 0;
+    while (l < r) {
+        int h = heights[l] < heights[r] ? heights[l] : heights[r];
+        if (h * (r - l) > best) best = h * (r - l);
+        if (heights[l] < heights[r]) l++; else r--;
+    }
+    return best;
+}`,
+    "c": `int solve(const int* heights, int count) {
+    int l = 0, r = count - 1, best = 0;
+    while (l < r) {
+        int h = heights[l] < heights[r] ? heights[l] : heights[r];
+        if (h * (r - l) > best) best = h * (r - l);
+        if (heights[l] < heights[r]) l++; else r--;
+    }
+    return best;
+}`
+  },
+  "missing-token-sequence": {
+    "python3": `def compute_answer(nums: list[int]) -> int:
+    n = len(nums)
+    return n * (n + 1) // 2 - sum(nums)`,
+    "javascript": `function computeAnswer(nums) {
+    const n = nums.length;
+    return (n * (n + 1)) / 2 - nums.reduce((a, b) => a + b, 0);
+}`,
+    "typescript": `function computeAnswer(nums: number[]): number {
+    const n = nums.length;
+    return (n * (n + 1)) / 2 - nums.reduce((a, b) => a + b, 0);
+}`,
+    "cpp": `int solve(const vector<int>& nums) {
+    long long n = nums.size(), total = n * (n + 1) / 2, acc = 0;
+    for (int x : nums) acc += x;
+    return (int)(total - acc);
+}`,
+    "c": `int solve(const int* nums, int count) {
+    long long n = count, total = n * (n + 1) / 2, acc = 0;
+    for (int i = 0; i < count; i++) acc += nums[i];
+    return (int)(total - acc);
+}`
+  },
+  "compress-char-runs": {
+    "python3": `def compute_answer(s: str) -> str:
+    if not s: return ""
+    res, i = [], 0
+    while i < len(s):
+        j = i
+        while j < len(s) and s[j] == s[i]: j += 1
+        res.append(f"{s[i]}{j - i}")
+        i = j
+    return "".join(res)`,
+    "javascript": `function computeAnswer(s) {
+    let res = "", i = 0;
+    while (i < s.length) {
+        let j = i;
+        while (j < s.length && s[j] === s[i]) j++;
+        res += s[i] + (j - i);
+        i = j;
+    }
+    return res;
+}`,
+    "typescript": `function computeAnswer(s: string): string {
+    let res = "", i = 0;
+    while (i < s.length) {
+        let j = i;
+        while (j < s.length && s[j] === s[i]) j++;
+        res += s[i] + (j - i);
+        i = j;
+    }
+    return res;
+}`,
+    "cpp": `string solve(const string& s) {
+    string res;
+    int i = 0, n = (int)s.size();
+    while (i < n) {
+        int j = i;
+        while (j < n && s[j] == s[i]) j++;
+        res += s[i] + to_string(j - i);
+        i = j;
+    }
+    return res;
+}`,
+    "c": `void solve(const char* s, char* out) {
+    int i = 0, n = (int)strlen(s), k = 0;
+    while (i < n) {
+        int j = i;
+        while (j < n && s[j] == s[i]) j++;
+        k += sprintf(out + k, "%c%d", s[i], j - i);
+        i = j;
+    }
+    out[k] = '\\0';
+}`
+  },
+  "spiral-matrix-walk": {
+    "python3": `def compute_answer(matrix: list[list[int]]) -> list[int]:
+    if not matrix or not matrix[0]: return []
+    t, b, l, r = 0, len(matrix) - 1, 0, len(matrix[0]) - 1
+    out = []
+    while t <= b and l <= r:
+        for j in range(l, r + 1): out.append(matrix[t][j])
+        t += 1
+        for i in range(t, b + 1): out.append(matrix[i][r])
+        r -= 1
+        if t <= b:
+            for j in range(r, l - 1, -1): out.append(matrix[b][j])
+            b -= 1
+        if l <= r:
+            for i in range(b, t - 1, -1): out.append(matrix[i][l])
+            l += 1
+    return out`,
+    "javascript": `function computeAnswer(matrix) {
+    if (!matrix.length) return [];
+    let t = 0, b = matrix.length - 1, l = 0, r = matrix[0].length - 1;
+    const out = [];
+    while (t <= b && l <= r) {
+        for (let j = l; j <= r; j++) out.push(matrix[t][j]);
+        t++;
+        for (let i = t; i <= b; i++) out.push(matrix[i][r]);
+        r--;
+        if (t <= b) { for (let j = r; j >= l; j--) out.push(matrix[b][j]); b--; }
+        if (l <= r) { for (let i = b; i >= t; i--) out.push(matrix[i][l]); l++; }
+    }
+    return out;
+}`,
+    "typescript": `function computeAnswer(matrix: number[][]): number[] {
+    if (!matrix.length) return [];
+    let t = 0, b = matrix.length - 1, l = 0, r = matrix[0].length - 1;
+    const out: number[] = [];
+    while (t <= b && l <= r) {
+        for (let j = l; j <= r; j++) out.push(matrix[t][j]);
+        t++;
+        for (let i = t; i <= b; i++) out.push(matrix[i][r]);
+        r--;
+        if (t <= b) { for (let j = r; j >= l; j--) out.push(matrix[b][j]); b--; }
+        if (l <= r) { for (let i = b; i >= t; i--) out.push(matrix[i][l]); l++; }
+    }
+    return out;
+}`,
+    "cpp": `vector<int> solve(const vector<vector<int>>& matrix) {
+    vector<int> out;
+    if (matrix.empty()) return out;
+    int t = 0, b = (int)matrix.size() - 1, l = 0, r = (int)matrix[0].size() - 1;
+    while (t <= b && l <= r) {
+        for (int j = l; j <= r; j++) out.push_back(matrix[t][j]);
+        t++;
+        for (int i = t; i <= b; i++) out.push_back(matrix[i][r]);
+        r--;
+        if (t <= b) { for (int j = r; j >= l; j--) out.push_back(matrix[b][j]); b--; }
+        if (l <= r) { for (int i = b; i >= t; i--) out.push_back(matrix[i][l]); l++; }
+    }
+    return out;
+}`,
+    "c": `int solve(int rows, int cols, int** matrix, int* out) {
+    int t = 0, b = rows - 1, l = 0, r = cols - 1, k = 0;
+    while (t <= b && l <= r) {
+        for (int j = l; j <= r; j++) out[k++] = matrix[t][j];
+        t++;
+        for (int i = t; i <= b; i++) out[k++] = matrix[i][r];
+        r--;
+        if (t <= b) { for (int j = r; j >= l; j--) out[k++] = matrix[b][j]; b--; }
+        if (l <= r) { for (int i = b; i >= t; i--) out[k++] = matrix[i][l]; l++; }
+    }
+    return k;
+}`
+  },
+  "coin-denominations-ways": {
+    "python3": `def compute_answer(coins: list[int], amount: int) -> int:
+    table = [amount + 1] * (amount + 1)
+    table[0] = 0
+    for c in coins:
+        for x in range(c, amount + 1):
+            table[x] = min(table[x], table[x - c] + 1)
+    return table[amount] if table[amount] <= amount else -1`,
+    "javascript": `function computeAnswer(coins, amount) {
+    const table = new Array(amount + 1).fill(amount + 1);
+    table[0] = 0;
+    for (const c of coins) for (let x = c; x <= amount; x++) table[x] = Math.min(table[x], table[x - c] + 1);
+    return table[amount] <= amount ? table[amount] : -1;
+}`,
+    "typescript": `function computeAnswer(coins: number[], amount: number): number {
+    const table: number[] = new Array(amount + 1).fill(amount + 1);
+    table[0] = 0;
+    for (const c of coins) for (let x = c; x <= amount; x++) table[x] = Math.min(table[x], table[x - c] + 1);
+    return table[amount] <= amount ? table[amount] : -1;
+}`,
+    "cpp": `int solve(const vector<int>& coins, int amount) {
+    vector<int> table(amount + 1, amount + 1);
+    table[0] = 0;
+    for (int c : coins) for (int x = c; x <= amount; x++) {
+        if (table[x - c] + 1 < table[x]) table[x] = table[x - c] + 1;
+    }
+    return table[amount] <= amount ? table[amount] : -1;
+}`,
+    "c": `int solve(const int* coins, int count, int amount) {
+    int* tbl = (int*)malloc((size_t)(amount + 1) * sizeof(int));
+    for (int i = 0; i <= amount; i++) tbl[i] = amount + 1;
+    tbl[0] = 0;
+    for (int i = 0; i < count; i++) {
+        for (int x = coins[i]; x <= amount; x++) {
+            if (tbl[x - coins[i]] + 1 < tbl[x]) tbl[x] = tbl[x - coins[i]] + 1;
+        }
+    }
+    int ans = tbl[amount] <= amount ? tbl[amount] : -1;
+    free(tbl);
+    return ans;
+}`
+  },
+  "climb-stair-ways": {
+    "python3": `def compute_answer(n: int) -> int:
+    if n <= 2: return n
+    a, b = 1, 2
+    for _ in range(3, n + 1): a, b = b, a + b
+    return b`,
+    "javascript": `function computeAnswer(n) {
+    if (n <= 2) return n;
+    let a = 1, b = 2;
+    for (let i = 3; i <= n; i++) [a, b] = [b, a + b];
+    return b;
+}`,
+    "typescript": `function computeAnswer(n: number): number {
+    if (n <= 2) return n;
+    let a = 1, b = 2;
+    for (let i = 3; i <= n; i++) [a, b] = [b, a + b];
+    return b;
+}`,
+    "cpp": `int solve(int n) {
+    if (n <= 2) return n;
+    int a = 1, b = 2;
+    for (int i = 3; i <= n; i++) { int c = a + b; a = b; b = c; }
+    return b;
+}`,
+    "c": `int solve(int n) {
+    if (n <= 2) return n;
+    int a = 1, b = 2;
+    for (int i = 3; i <= n; i++) { int c = a + b; a = b; b = c; }
+    return b;
+}`
+  },
+  "group-shifted-anagrams": {
+    "python3": `def compute_answer(words: list[str]) -> list[int]:
+    mp = {}
+    for w in words:
+        k = "".join(sorted(w))
+        mp[k] = mp.get(k, 0) + 1
+    return sorted(mp.values(), reverse=True)`,
+    "javascript": `function computeAnswer(words) {
+    const mp = new Map();
+    for (const w of words) {
+        const k = w.split("").sort().join("");
+        mp.set(k, (mp.get(k) || 0) + 1);
+    }
+    return Array.from(mp.values()).sort((a, b) => b - a);
+}`,
+    "typescript": `function computeAnswer(words: string[]): number[] {
+    const mp = new Map<string, number>();
+    for (const w of words) {
+        const k = w.split("").sort().join("");
+        mp.set(k, (mp.get(k) || 0) + 1);
+    }
+    return Array.from(mp.values()).sort((a, b) => b - a);
+}`,
+    "cpp": `vector<int> solve(const vector<string>& words) {
+    vector<string> keys;
+    vector<int> cnts;
+    for (string w : words) {
+        for (size_t i = 0; i < w.size(); i++)
+            for (size_t j = i + 1; j < w.size(); j++)
+                if (w[j] < w[i]) swap(w[i], w[j]);
+        int found = -1;
+        for (size_t i = 0; i < keys.size(); i++) if (keys[i] == w) { found = (int)i; break; }
+        if (found == -1) { keys.push_back(w); cnts.push_back(1); }
+        else cnts[found]++;
+    }
+    for (size_t i = 0; i < cnts.size(); i++)
+        for (size_t j = i + 1; j < cnts.size(); j++)
+            if (cnts[j] > cnts[i]) swap(cnts[i], cnts[j]);
+    return cnts;
+}`,
+    "c": `int solve(int count, char words[][105], int* out) {
+    char (*keys)[105] = malloc((size_t)(count > 0 ? count : 1) * sizeof(*keys));
+    int num = 0;
+    for (int w = 0; w < count; w++) {
+        char sig[105]; strcpy(sig, words[w]);
+        int ln = (int)strlen(sig);
+        for (int i = 0; i < ln; i++)
+            for (int j = i + 1; j < ln; j++)
+                if (sig[j] < sig[i]) { char t = sig[i]; sig[i] = sig[j]; sig[j] = t; }
+        int f = -1;
+        for (int k = 0; k < num; k++) if (strcmp(keys[k], sig) == 0) { f = k; break; }
+        if (f == -1) { strcpy(keys[num], sig); out[num++] = 1; }
+        else out[f]++;
+    }
+    for (int i = 0; i < num; i++)
+        for (int j = i + 1; j < num; j++)
+            if (out[j] > out[i]) { int t = out[i]; out[i] = out[j]; out[j] = t; }
+    free(keys);
+    return num;
+}`
+  },
+  "linked-cycle-detection": {
+    "python3": `def compute_answer(nextIdx: list[int]) -> bool:
+    seen_nodes, cur = set(), 0
+    while cur != -1 and cur < len(nextIdx):
+        if cur in seen_nodes: return True
+        seen_nodes.add(cur)
+        cur = nextIdx[cur]
+    return False`,
+    "javascript": `function computeAnswer(nextIdx) {
+    const vis = new Set();
+    let cur = 0;
+    while (cur !== -1 && cur < nextIdx.length) {
+        if (vis.has(cur)) return true;
+        vis.add(cur);
+        cur = nextIdx[cur];
+    }
+    return false;
+}`,
+    "typescript": `function computeAnswer(nextIdx: number[]): boolean {
+    const vis = new Set<number>();
+    let cur = 0;
+    while (cur !== -1 && cur < nextIdx.length) {
+        if (vis.has(cur)) return true;
+        vis.add(cur);
+        cur = nextIdx[cur];
+    }
+    return false;
+}`,
+    "cpp": `bool solve(const vector<int>& nextIdx) {
+    int n = (int)nextIdx.size();
+    vector<int> vis(n, 0);
+    int cur = 0;
+    while (cur != -1 && cur < n) {
+        if (vis[cur]) return true;
+        vis[cur] = 1;
+        cur = nextIdx[cur];
+    }
+    return false;
+}`,
+    "c": `bool solve(const int* nextIdx, int count) {
+    int* vis = (int*)calloc((size_t)(count > 0 ? count : 1), sizeof(int));
+    int cur = 0;
+    while (cur != -1 && cur < count) {
+        if (vis[cur]) { free(vis); return true; }
+        vis[cur] = 1;
+        cur = nextIdx[cur];
+    }
+    free(vis);
+    return false;
+}`
+  },
+  "stock-buy-sell-timing": {
+    "python3": `def compute_answer(prices: list[int]) -> int:
+    lo, best = float("inf"), 0
+    for p in prices:
+        if p < lo: lo = p
+        elif p - lo > best: best = p - lo
+    return best`,
+    "javascript": `function computeAnswer(prices) {
+    let lo = Infinity, best = 0;
+    for (const p of prices) {
+        if (p < lo) lo = p;
+        else if (p - lo > best) best = p - lo;
+    }
+    return best;
+}`,
+    "typescript": `function computeAnswer(prices: number[]): number {
+    let lo = Infinity, best = 0;
+    for (const p of prices) {
+        if (p < lo) lo = p;
+        else if (p - lo > best) best = p - lo;
+    }
+    return best;
+}`,
+    "cpp": `int solve(const vector<int>& prices) {
+    int lo = 1000000000, best = 0;
+    for (int p : prices) {
+        if (p < lo) lo = p;
+        else if (p - lo > best) best = p - lo;
+    }
+    return best;
+}`,
+    "c": `int solve(const int* prices, int count) {
+    int lo = 1000000000, best = 0;
+    for (int i = 0; i < count; i++) {
+        if (prices[i] < lo) lo = prices[i];
+        else if (prices[i] - lo > best) best = prices[i] - lo;
+    }
+    return best;
+}`
+  }
+};
+
