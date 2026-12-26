@@ -226,7 +226,12 @@ CodeForge connects to any OpenAI-compatible completions endpoint. The recommende
 | `AI_MODEL` | `qwen/qwen3.8-27b` | **Primary Model**: Fast, accurate, excellent Hinglish |
 | `AI_FALLBACK_MODEL` | `openai/gpt-oss-20b` | **Fallback Model**: Reasoning model for fallback |
 | `AI_API_KEY` | `gsk_...` | Free key from [console.groq.com](https://console.groq.com/keys) |
-| `AI_DAILY_LIMIT` | `500` | Optional global daily safety cap |
+| `AI_DAILY_LIMIT` | `500` | Optional global daily safety cap for AI Hints |
+| `AI_TEST_DAILY_LIMIT` | `300` | Optional global daily safety cap for Test Lab quizzes |
+| `AI_AGENT_DAILY_LIMIT` | `400` | Optional global daily safety cap for Forge assistant |
+
+#### Forge AI Assistant
+CodeForge includes **Forge**, a draggable floating mentor widget with Hinglish/English support, guided DSA hints (refusing full working solutions), allow-listed navigation/study-plan actions backed by the real problem bank, prompt-injection/abuse safety filters, and a built-in 25+ FAQ fallback when `AI_API_KEY` is absent. Run `npm run eval:forge` to verify the safety and action evaluation suite.
 
 #### Steps to Set in Vercel:
 1. Open your project on [Vercel Dashboard](https://vercel.com).

@@ -454,5 +454,40 @@ body::before {
   opacity: 0.76;
 }
 
+@keyframes forge-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes forge-soft-pulse {
+  0%, 100% {
+    opacity: 0.5;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+.animate-forge-ring {
+  animation: forge-ring-spin 9s linear infinite;
+}
+
+.animate-forge-pulse {
+  animation: forge-soft-pulse 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-forge-ring,
+  .animate-forge-pulse {
+    animation: none !important;
+  }
+}
+
 
 

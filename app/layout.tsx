@@ -5,6 +5,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { EffectsProvider } from "@/components/effects/EffectsProvider";
 import { ProgressSyncProvider } from "@/components/auth/ProgressSyncProvider";
+import { ForgeLoader } from "@/components/agent/ForgeLoader";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -150,6 +151,7 @@ export default function RootLayout({
             <Navbar />
             <main className="flex-1">{children}</main>
             <Footer />
+            <ForgeLoader />
           </ProgressSyncProvider>
         </EffectsProvider>
       </body>

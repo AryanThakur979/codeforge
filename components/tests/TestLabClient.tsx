@@ -9,9 +9,14 @@ import { useCodeForgeStore } from "@/store/useCodeForgeStore";
 import { TestMode } from "@/types/testLab";
 
 export function TestLabClient() {
-  const { testHistory, setHydrated } = useCodeForgeStore();
+  const { testHistory, setHydrated, setTimedTestActive } = useCodeForgeStore();
   const [activeMode, setActiveMode] = useState<TestMode>("mock");
   const [hasActiveSession, setHasActiveSession] = useState(false);
+
+  useEffect(() => {
+    setTimedTestActive(hasActiveSession);
+    return () => setTimedTestActive(false);
+  }, [hasActiveSession, setTimedTestActive]);
 
   useEffect(() => {
     setHydrated();

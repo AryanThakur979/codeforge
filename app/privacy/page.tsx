@@ -65,7 +65,7 @@ export default function PrivacyPolicyPage() {
               <strong>External Judge</strong>: Compiled and server-side languages (such as C, C++, Java, Go, Rust) transmit your source code and standard input to an external compilation judge (Judge0) only when you click Run Tests or Submit.
             </li>
             <li>
-              <strong>AI Hints &amp; AI Quiz Generator</strong>: Prompts and optional code snippets (when you enable &quot;Look at my code&quot;) are sent to our configured AI inference provider solely when you deliberately request an AI hint or generate an AI quiz.
+              <strong>AI Hints, Forge Assistant &amp; AI Quiz Generator</strong>: Prompts and optional code snippets are sent to our configured AI inference provider only when you explicitly request an AI hint, send a message to the Forge assistant, or generate an AI quiz. Forge chat history (up to the last 8 messages) remains strictly in your browser&apos;s session storage, and your code is included only when you enable &quot;Include my code&quot;.
             </li>
             <li>
               <strong>Rate Limiting &amp; Analytics</strong>: Server endpoints use salted, one-way hashed IP identifiers in memory to prevent abuse without logging raw IP addresses. Basic anonymous hosting or platform analytics may also be enabled by the site host.

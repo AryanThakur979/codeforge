@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "eval:hints": "node scripts/eval-hints.js",
+    "eval:forge": "node scripts/eval-forge.js",
     "test:runners": "node scripts/test-runners.js",
     "test:editor": "node scripts/test-editor-drafts.js",
     "test:submit": "node scripts/test-python-submit-fix.js",

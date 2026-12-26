@@ -88,6 +88,8 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
     saveCodeDraft,
     isHydrated,
     setHydrated,
+    setEditorFullscreen,
+    setActiveEditorContext,
   } = useCodeForgeStore();
 
   const hasIoSpec = Boolean(problem && PROBLEM_IO_SPECS[problem.slug]);
@@ -332,6 +334,11 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
   const isDraggingResultsDividerRef = useRef(false);
   const resultsDragStartYRef = useRef(0);
   const resultsDragStartHeightRef = useRef(260);
+
+  useEffect(() => {
+    setEditorFullscreen(isFullscreen);
+    return () => setEditorFullscreen(false);
+  }, [isFullscreen, setEditorFullscreen]);
 
   // Listen for Escape key to exit fullscreen
   useEffect(() => {
@@ -1056,6 +1063,19 @@ export function ProblemWorkspace({ slug, mockTestConfig }: ProblemWorkspaceProps
         : false,
     [results, code, starterParts, editFullFile]
   );
+
+  useEffect(() => {
+    if (!problem || mockTestConfig) {
+      setActiveEditorContext(null);
+      return;
+    }
+    setActiveEditorContext({
+      slug: problem.slug,
+      language,
+      code: (hasLockedRegionError || editFullFile ? code : studentSlotCode).slice(0, 4000),
+    });
+    return () => setActiveEditorContext(null);
+  }, [problem, mockTestConfig, language, code, studentSlotCode, hasLockedRegionError, editFullFile, setActiveEditorContext]);
 
   const isSolved = Boolean(solvedProblems[problem.slug]);
   const currentLangConfig = LANGUAGES_MAP[language] || LANGUAGES_MAP["python3"];

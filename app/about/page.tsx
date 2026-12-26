@@ -219,10 +219,10 @@ export default function AboutPage() {
           <div className="p-4 rounded-xl border border-surface-border bg-surface-secondary/40 space-y-1.5">
             <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
               <Bot className="w-4 h-4 text-forge-purple" />
-              <span>AI Hints on Demand</span>
+              <span>AI Hints &amp; Forge Assistant</span>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-gray-400 leading-relaxed font-sans">
-              AI hints and error diagnostics transmit prompt data only when you deliberately click &quot;Open AI Hints&quot; or &quot;Explain Error&quot;.
+              AI hints and Forge assistant messages go to the AI provider only when you send them. Forge chat history stays in your browser session, and your code is shared only when &quot;Include my code&quot; is switched on.
             </p>
           </div>
         </div>

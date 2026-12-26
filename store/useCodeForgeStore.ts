@@ -126,6 +126,14 @@ interface CodeForgeState {
   isHydrated: boolean;
   setHydrated: () => void;
 
+  // Ephemeral UI flags for assistant visibility & optional active editor context (never persisted/synced)
+  isTimedTestActive: boolean;
+  setTimedTestActive: (active: boolean) => void;
+  isEditorFullscreen: boolean;
+  setEditorFullscreen: (fullscreen: boolean) => void;
+  activeEditorContext: { slug: string; language: string; code: string } | null;
+  setActiveEditorContext: (ctx: { slug: string; language: string; code: string } | null) => void;
+
   exportData: () => string;
   importData: (jsonData: string) => boolean;
   resetAllData: () => void;
@@ -377,6 +385,12 @@ export const useCodeForgeStore = create<CodeForgeState>((set, get) => ({
   mutationVersion: 0,
 
   isHydrated: false,
+  isTimedTestActive: false,
+  setTimedTestActive: (active) => set({ isTimedTestActive: active }),
+  isEditorFullscreen: false,
+  setEditorFullscreen: (fullscreen) => set({ isEditorFullscreen: fullscreen }),
+  activeEditorContext: null,
+  setActiveEditorContext: (ctx) => set({ activeEditorContext: ctx }),
 
   setSyncMeta: (meta) =>
     set((prev) => ({
